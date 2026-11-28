@@ -15,6 +15,7 @@ import { AuthGuard } from 'src/auth/auth.guard';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { FilesService } from './files.service';
+import { safeFilePath } from './safe-file-path';
 import { Express } from 'express';
 import { join } from 'path';
 import { Response } from 'express';
@@ -61,7 +62,7 @@ export class FilesController {
   }
   @Get(':filename')
   async getFile(@Param('filename') filename: string, @Res() res: Response) {
-    const filePath = join(process.cwd(), 'doc', filename);
+    const filePath = safeFilePath(join(process.cwd(), 'doc'), filename);
     return res.sendFile(filePath, (err) => {
       if (err) {
         console.error('Помилка при відправці файлу:', err);

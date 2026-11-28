@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { unlinkSync, existsSync } from 'fs';
 import { join } from 'path';
+import { safeFilePath } from './safe-file-path';
 
 @Injectable()
 export class FilesService {
@@ -25,7 +26,7 @@ export class FilesService {
   }
 
   deleteFile(filename: string) {
-    const filePath = join(this.uploadPath, filename);
+    const filePath = safeFilePath(this.uploadPath, filename);
 
     if (existsSync(filePath)) {
       try {
