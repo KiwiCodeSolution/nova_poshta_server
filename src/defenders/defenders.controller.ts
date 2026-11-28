@@ -7,8 +7,10 @@ import {
   Patch,
   Post,
   UploadedFile,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { AuthGuard } from 'src/auth/auth.guard';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { extname } from 'path';
@@ -21,6 +23,7 @@ export class DefendersController {
   constructor(private readonly defendersService: DefendersService) {}
 
   @Post()
+  @UseGuards(AuthGuard)
   @UseInterceptors(
     FileInterceptor('image', {
       storage: diskStorage({
@@ -55,6 +58,7 @@ export class DefendersController {
   }
 
   @Patch(':id')
+  @UseGuards(AuthGuard)
   @UseInterceptors(
     FileInterceptor('image', {
       storage: diskStorage({
@@ -76,21 +80,25 @@ export class DefendersController {
   }
 
   @Patch(':id/hide')
+  @UseGuards(AuthGuard)
   hide(@Param('id') id: string) {
     return this.defendersService.setActive(id, false);
   }
 
   @Patch(':id/show')
+  @UseGuards(AuthGuard)
   show(@Param('id') id: string) {
     return this.defendersService.setActive(id, true);
   }
 
   @Patch(':id/toggle')
+  @UseGuards(AuthGuard)
   toggle(@Param('id') id: string) {
     return this.defendersService.toggleActive(id);
   }
 
   @Delete(':id')
+  @UseGuards(AuthGuard)
   remove(@Param('id') id: string) {
     return this.defendersService.remove(id);
   }

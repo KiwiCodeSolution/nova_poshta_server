@@ -4,26 +4,20 @@ import {
   Delete,
   Get,
   Param,
-  Post,
   Put,
   UseGuards,
 } from '@nestjs/common';
 import { UsersService } from './users.service';
-import { CreateUserDto } from './dto/create_user.dto';
 import { User } from './schemas/user.schema';
 import { UpdateUserDto } from './dto/update_user.dto';
 import { AuthGuard } from 'src/auth/auth.guard';
 
+// Усі маршрути — лише з токеном. Створення користувачів через API закрите (скриптом на сервері).
+@UseGuards(AuthGuard)
 @Controller('user')
 export class UserController {
   constructor(private readonly usersService: UsersService) {}
 
-  @Post()
-  create(@Body() createUserDto: CreateUserDto): Promise<User> {
-    return this.usersService.create(createUserDto);
-  }
-
-  //@UseGuards(AuthGuard)
   @Get()
   findAll(): Promise<User[]> {
     return this.usersService.findAll();

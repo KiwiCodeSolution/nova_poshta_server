@@ -7,8 +7,10 @@ import {
   Post,
   Put,
   UploadedFiles,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { AuthGuard } from 'src/auth/auth.guard';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import * as path from 'path';
@@ -21,6 +23,7 @@ export class PpoController {
   constructor(private readonly ppoService: PpoService) {}
 
   @Post()
+  @UseGuards(AuthGuard)
   async create(@Body() createPpoDto: CreatePpoDto) {
     return this.ppoService.create(createPpoDto);
   }
@@ -42,6 +45,7 @@ export class PpoController {
   }
 
   @Put(':id/:link')
+  @UseGuards(AuthGuard)
   @UseInterceptors(
     FileFieldsInterceptor(
       [
@@ -82,6 +86,7 @@ export class PpoController {
   }
 
   @Delete(':id')
+  @UseGuards(AuthGuard)
   async remove(@Param('id') id: string) {
     return this.ppoService.remove(id);
   }

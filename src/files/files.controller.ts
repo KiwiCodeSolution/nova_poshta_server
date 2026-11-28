@@ -9,7 +9,9 @@ import {
   HttpStatus,
   Get,
   Res,
+  UseGuards,
 } from '@nestjs/common';
+import { AuthGuard } from 'src/auth/auth.guard';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { FilesService } from './files.service';
@@ -25,6 +27,7 @@ import { Response } from 'express';
 export class FilesController {
   constructor(private readonly filesService: FilesService) {}
   @Post('upload')
+  @UseGuards(AuthGuard)
   @UseInterceptors(
     FileInterceptor('file', {
       storage: diskStorage({
@@ -68,6 +71,7 @@ export class FilesController {
   }
 
   @Delete('delete/:filename')
+  @UseGuards(AuthGuard)
   async deleteFile(@Param('filename') filename: string) {
     return this.filesService.deleteFile(filename);
   }

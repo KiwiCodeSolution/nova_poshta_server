@@ -1,6 +1,5 @@
 import { Controller, Post, Body } from '@nestjs/common';
 import { MailerService } from './mailer.service';
-import { MailerDto } from './dto/mailer_send.dto';
 import { MembershipRequestDto } from './dto/Membersmembership_request.dto';
 import { ConfigService } from '@nestjs/config';
 import { ContactFormDto } from './dto/contact_form.dto';
@@ -11,17 +10,6 @@ export class MailerController {
     private readonly mailerService: MailerService,
     private readonly configService: ConfigService,
   ) {}
-
-  @Post('send')
-  async sendEmail(@Body() dto: MailerDto) {
-    const { to, subject, text, html } = dto;
-    return this.mailerService.sendMail(
-      to || 'help@profspilka.org',
-      subject,
-      text,
-      html,
-    );
-  }
 
   @Post('membership-request')
   async sendMembershipRequest(@Body() dto: MembershipRequestDto) {
