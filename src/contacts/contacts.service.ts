@@ -20,6 +20,8 @@ export class ContactsService {
   ): Promise<Contacts> {
     const updatedContact = await this.contactsModel
       .findOneAndUpdate({}, updateContactDto, {
+        // завжди найстаріший запис: порядок без sort не гарантований
+        sort: { _id: 1 },
         new: true,
         runValidators: true,
       })
@@ -33,7 +35,7 @@ export class ContactsService {
   }
 
   async getAllContacts(): Promise<Contacts[]> {
-    return this.contactsModel.find().exec();
+    return this.contactsModel.find().sort({ _id: 1 }).exec();
   }
 
   async getContactById(id: string): Promise<Contacts> {

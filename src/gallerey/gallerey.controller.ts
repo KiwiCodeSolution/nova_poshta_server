@@ -6,7 +6,9 @@ import {
   Delete,
   Param,
   Body,
+  UseGuards,
 } from '@nestjs/common';
+import { AuthGuard } from 'src/auth/auth.guard';
 import { GallereyService } from './gallerey.service';
 import { CreateGallereyDto } from './dto/createGallerey.dto';
 import { UpdateGallereyDto } from './dto/updateGallerey.dto';
@@ -26,6 +28,7 @@ export class GallereyController {
   }
 
   @Post()
+  @UseGuards(AuthGuard)
   create(@Body() createGallereyDto: CreateGallereyDto) {
     return this.gallereyService.create(createGallereyDto);
   }
@@ -42,6 +45,7 @@ export class GallereyController {
   }
 
   @Put(':slug')
+  @UseGuards(AuthGuard)
   update(
     @Param('slug') slug: string,
     @Body() updateGallereyDto: UpdateGallereyDto,
@@ -50,6 +54,7 @@ export class GallereyController {
   }
 
   @Delete(':slug/:userId')
+  @UseGuards(AuthGuard)
   delete(@Param('slug') slug: string, @Param('userId') userId: string) {
     return this.gallereyService.delete(slug, userId);
   }

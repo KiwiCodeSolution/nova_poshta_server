@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument } from 'mongoose';
 
 export type UserDocument = HydratedDocument<User>;
 
@@ -14,7 +14,8 @@ export class User {
   @Prop({ required: true })
   phone: string;
 
-  @Prop({ required: true })
+  // хеш не віддаємо за замовчуванням; для логіну — явно .select('+password')
+  @Prop({ required: true, select: false })
   password: string;
 }
 
