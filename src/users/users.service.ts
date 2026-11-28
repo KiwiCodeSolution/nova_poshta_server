@@ -1,61 +1,170 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
+  OnApplicationBootstrap,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
-import { isValidObjectId, Model } from 'mongoose';
+import * as bcrypt from 'bcrypt';
+import { isValidObjectId, Model, Types } from 'mongoose';
+import type { AuthUser } from 'src/auth/auth.guard';
+import { CreateUserDto } from './dto/create_user.dto';
 import { UpdateUserDto } from './dto/update_user.dto';
-import { User, UserDocument } from './schemas/user.schema';
+import { roleOf, User, UserDocument } from './schemas/user.schema';
+
+type UserRecord = User & { _id: Types.ObjectId };
+
+const SALT_ROUNDS = 10;
+const PUBLIC_FIELDS = 'username email phone role';
+// облікових записів адмінки одиниці; ліміт — запобіжник, а не пагінація
+const LIST_LIMIT = 200;
+const LAST_ROOT_MESSAGE = 'Має лишитися хоча б один root';
 
 @Injectable()
-export class UsersService {
-  constructor(@InjectModel(User.name) private userModel: Model<UserDocument>) {}
+export class UsersService implements OnApplicationBootstrap {
+  private readonly logger = new Logger(UsersService.name);
 
-  async findAll(): Promise<User[]> {
-    return this.userModel.find().lean().exec();
+  constructor(
+    @InjectModel(User.name) private userModel: Model<UserDocument>,
+    private readonly config: ConfigService,
+  ) {}
+
+  // Перший root: якщо root немає, роль отримує запис з email із ROOT_EMAIL
+  async onApplicationBootstrap(): Promise<void> {
+    if (await this.userModel.exists({ role: 'root' })) return;
+
+    const email = this.config.get<string>('ROOT_EMAIL')?.trim();
+    if (!email) {
+      this.logger.warn('Немає жодного root, а ROOT_EMAIL не задано');
+      return;
+    }
+    const { matchedCount } = await this.userModel.updateOne(
+      { email },
+      { role: 'root' },
+    );
+    if (matchedCount) this.logger.log('Призначено першого root (ROOT_EMAIL)');
+    else this.logger.warn('Користувача з email із ROOT_EMAIL не знайдено');
   }
 
-  async findOne(id: string): Promise<User> {
+  async findAll(): Promise<UserRecord[]> {
+    return this.userModel
+      .find()
+      .select(PUBLIC_FIELDS)
+      .sort({ username: 1 })
+      .limit(LIST_LIMIT)
+      .lean()
+      .exec();
+  }
+
+  async findOne(id: string): Promise<UserRecord> {
     this.assertId(id);
-    const user = await this.userModel.findById(id).lean().exec();
+    const user = await this.userModel
+      .findById(id)
+      .select(PUBLIC_FIELDS)
+      .lean()
+      .exec();
     if (!user) {
       throw new NotFoundException(`User with ID "${id}" not found`);
     }
     return user;
   }
 
-  async update(id: string, updateUserDto: UpdateUserDto): Promise<User> {
-    this.assertId(id);
-    const existingUser = await this.userModel
-      .findByIdAndUpdate(id, updateUserDto, { new: true })
-      .lean()
-      .exec();
-    if (!existingUser) {
-      throw new NotFoundException(`User with ID "${id}" not found`);
-    }
-    return existingUser;
+  async create(dto: CreateUserDto): Promise<UserRecord> {
+    await this.assertUnique(dto.username, dto.email);
+    const created = await this.userModel.create({
+      ...dto,
+      password: await bcrypt.hash(dto.password, SALT_ROUNDS),
+    });
+    return this.findOne(String(created._id));
   }
 
-  async remove(id: string): Promise<User> {
-    this.assertId(id);
-    const deletedUser = await this.userModel
-      .findByIdAndDelete(id)
+  async update(id: string, dto: UpdateUserDto): Promise<UserRecord> {
+    const current = await this.findOne(id);
+    await this.assertUnique(dto.username, dto.email, current._id);
+    if (dto.role === 'admin' && roleOf(current) === 'root') {
+      await this.assertNotLastRoot();
+    }
+
+    const { password, ...fields } = dto;
+    const changes: Partial<User> = { ...fields };
+    if (password) changes.password = await bcrypt.hash(password, SALT_ROUNDS);
+
+    const updated = await this.userModel
+      .findByIdAndUpdate(id, changes, { new: true })
+      .select(PUBLIC_FIELDS)
       .lean()
       .exec();
-    if (!deletedUser) {
+    if (!updated) {
       throw new NotFoundException(`User with ID "${id}" not found`);
     }
-    return deletedUser;
+    return updated;
+  }
+
+  async remove(id: string): Promise<UserRecord> {
+    const current = await this.findOne(id);
+    if (roleOf(current) === 'root') await this.assertNotLastRoot();
+
+    const deleted = await this.userModel
+      .findByIdAndDelete(id)
+      .select(PUBLIC_FIELDS)
+      .lean()
+      .exec();
+    if (!deleted) {
+      throw new NotFoundException(`User with ID "${id}" not found`);
+    }
+    return deleted;
   }
 
   // Лише для перевірки пароля при логіні: хеш у схемі select:false
-  async findOneByUsername(username: string): Promise<User> {
+  async findOneByUsername(username: string): Promise<UserRecord | null> {
     return this.userModel
       .findOne({ username: String(username) })
       .select('+password')
       .lean()
       .exec();
+  }
+
+  // Для AuthGuard: sub із токена → користувач, якого ще не видалили
+  async findAuthUser(sub: unknown): Promise<AuthUser | null> {
+    if (typeof sub !== 'string' || !isValidObjectId(sub)) return null;
+    const user = await this.userModel
+      .findById(sub)
+      .select('username role')
+      .lean()
+      .exec();
+    if (!user) return null;
+    return {
+      id: String(user._id),
+      username: user.username,
+      role: roleOf(user),
+    };
+  }
+
+  private async assertUnique(
+    username?: string,
+    email?: string,
+    exceptId?: Types.ObjectId,
+  ): Promise<void> {
+    const or = [
+      ...(username ? [{ username }] : []),
+      ...(email ? [{ email }] : []),
+    ];
+    if (!or.length) return;
+    const filter = exceptId ? { $or: or, _id: { $ne: exceptId } } : { $or: or };
+    if (await this.userModel.exists(filter)) {
+      throw new ConflictException(
+        'Користувач із таким логіном або email уже існує',
+      );
+    }
+  }
+
+  // Без replica set транзакцій немає: одночасне зняття двох останніх root малоймовірне
+  private async assertNotLastRoot(): Promise<void> {
+    const roots = await this.userModel.countDocuments({ role: 'root' });
+    if (roots <= 1) throw new ConflictException(LAST_ROOT_MESSAGE);
   }
 
   private assertId(id: string): void {

@@ -2,6 +2,7 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { UsersService } from 'src/users/users.service';
 import * as bcrypt from 'bcrypt';
 import { JwtService } from '@nestjs/jwt';
+import { roleOf } from 'src/users/schemas/user.schema';
 
 @Injectable()
 export class AuthService {
@@ -24,7 +25,12 @@ export class AuthService {
       throw new UnauthorizedException();
     }
 
-    const payload = { sub: user.email, username: user.username };
+    // sub — id запису (email можна змінити); role — лише для меню фронту, бек бере роль з БД
+    const payload = {
+      sub: String(user._id),
+      username: user.username,
+      role: roleOf(user),
+    };
 
     return {
       access_token: await this.jwtService.signAsync(payload),
