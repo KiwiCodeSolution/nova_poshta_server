@@ -91,12 +91,18 @@ export class PpoService {
     return updated;
   }
 
+  // Шлях береться з БД, куди його може записати PUT, — видаляємо лише в images/ppo
   private deleteIfExists(filePath?: string) {
-    if (!filePath) return;
+    if (!filePath?.startsWith('/images/ppo/')) return;
 
-    const fullPath = path.join(process.cwd(), filePath);
+    const fullPath = path.join(
+      process.cwd(),
+      'images',
+      'ppo',
+      path.basename(filePath),
+    );
 
-    if (fs.existsSync(fullPath)) {
+    if (fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
       fs.unlinkSync(fullPath);
     }
   }
