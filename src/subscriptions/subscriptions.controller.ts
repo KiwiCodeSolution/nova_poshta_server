@@ -2,15 +2,17 @@ import {
   Body,
   Controller,
   Get,
-  HttpCode,
-  HttpStatus,
   Post,
   Put,
   Query,
+  UseGuards,
 } from '@nestjs/common';
+import { AuthGuard } from 'src/auth/auth.guard';
+import { ConfirmSubscriptionDto } from './dto/confirm_subscription.dto';
 import { CreateSubscriptionDto } from './dto/create_subscription.dto';
-import { LogSubscriptionDto } from './dto/log_subscription.dto';
+import { UnsubscribeDto } from './dto/unsubscribe.dto';
 import { UpdateSubscriptDto } from './dto/update_subscript.dto';
+import { SubscriptionsOpenGuard } from './subscriptions-open.guard';
 import { SubscriptionService } from './subscriptions.service';
 
 @Controller('subscription')
@@ -18,31 +20,26 @@ export class SubscriptionController {
   constructor(private subscriptionService: SubscriptionService) {}
 
   @Post()
+  @UseGuards(SubscriptionsOpenGuard)
   async create(@Body() createSubscriptionDto: CreateSubscriptionDto) {
     return this.subscriptionService.createSubscription(createSubscriptionDto);
   }
 
   @Put()
+  @UseGuards(AuthGuard)
   async update(@Body() updateSubscriptionDto: UpdateSubscriptDto) {
     return this.subscriptionService.updateSubscription(updateSubscriptionDto);
   }
 
   @Post('confirm')
-  async confirm(@Body() body: { email: string }) {
-    const { email } = body;
-    return this.subscriptionService.confirmSubscription(email);
+  @UseGuards(SubscriptionsOpenGuard)
+  async confirm(@Body() dto: ConfirmSubscriptionDto) {
+    return this.subscriptionService.confirmSubscription(dto);
   }
 
+  // Відкритий завжди: наявні підписники мають могти відписатися
   @Get('unsubscribe')
-  async unsubscribe(@Query('email') email: string) {
-    return this.subscriptionService.unsubscribe(email);
-  }
-
-  @HttpCode(HttpStatus.OK)
-  @Post('log')
-  async logSubscription(@Body() logSubscriptionDto: LogSubscriptionDto) {
-    const { name, email } = logSubscriptionDto;
-    await this.subscriptionService.logSubscriptionToFile(name, email);
-    return { message: 'Подписка успешно залогирована' };
+  async unsubscribe(@Query() dto: UnsubscribeDto) {
+    return this.subscriptionService.unsubscribe(dto);
   }
 }

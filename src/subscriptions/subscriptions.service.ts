@@ -1,11 +1,23 @@
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import {
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { LoggerService } from 'src/utils/logging/logger.service';
+import { escapeHtml } from '../mailer/escape-html';
 import { MailerService } from '../mailer/mailer.service';
+import { ConfirmSubscriptionDto } from './dto/confirm_subscription.dto';
 import { CreateSubscriptionDto } from './dto/create_subscription.dto';
+import { UnsubscribeDto } from './dto/unsubscribe.dto';
 import { UpdateSubscriptDto } from './dto/update_subscript.dto';
 import { Subscription } from './schemas/subscription.schema';
+import {
+  isValidSubscriptionToken,
+  subscriptionLink,
+} from './subscription-links';
 
 @Injectable()
 export class SubscriptionService {
@@ -16,13 +28,21 @@ export class SubscriptionService {
     private readonly loggerService: LoggerService,
   ) {}
 
-  async createSubscription(
-    createSubscriptionDto: CreateSubscriptionDto,
-  ): Promise<Subscription> {
-    const newSubscription = new this.subscriptionModel(createSubscriptionDto);
-    this.logSubscriptionToFile(newSubscription.name, newSubscription.email);
-    await this.sendConfirmationEmail(newSubscription.email);
-    return newSubscription.save();
+  // Відповідь однакова для нової й наявної адреси — не розкриваємо, хто підписаний
+  async createSubscription({
+    name,
+    email,
+  }: CreateSubscriptionDto): Promise<{ email: string }> {
+    const existing = await this.subscriptionModel.findOne({ email }).lean();
+    if (existing?.subscribed) return { email };
+
+    if (!existing) {
+      await this.subscriptionModel.create({ name, email });
+      // без переносів рядків, щоб не можна було підробити записи в лозі
+      await this.logSubscriptionToFile(name?.replace(/\s+/g, ' '), email);
+    }
+    await this.sendConfirmationEmail(email);
+    return { email };
   }
 
   async getSubscribedUsers(): Promise<Subscription[]> {
@@ -43,18 +63,27 @@ export class SubscriptionService {
     return subscription.save();
   }
 
-  async confirmSubscription(email: string): Promise<Subscription> {
-    const subscription = await this.subscriptionModel.findOne({ email });
-    if (!subscription) {
+  async confirmSubscription({
+    email,
+    token,
+  }: ConfirmSubscriptionDto): Promise<{ email: string }> {
+    if (!isValidSubscriptionToken('confirm', email, token)) {
+      throw new ForbiddenException('Недійсне посилання');
+    }
+    // не перемикач: повторний перехід за посиланням не відписує
+    const { matchedCount } = await this.subscriptionModel.updateOne(
+      { email },
+      { subscribed: true },
+    );
+    if (!matchedCount) {
       throw new HttpException('Підписку не знайдено', HttpStatus.NOT_FOUND);
     }
-    subscription.subscribed = !subscription.subscribed;
-    return subscription.save();
+    return { email };
   }
+
   private async sendConfirmationEmail(email: string) {
-    const confirmationLink = `https://profspilka.org/subscription/confirm?email=${email}`;
-    // const confirmationLink = `http://localhost:3000/subscription/confirm?email=${email}`;
-    console.log(email);
+    const confirmationLink = subscriptionLink('confirm', email);
+    const linkHtml = escapeHtml(confirmationLink);
 
     await this.mailerService.sendMail(
       email,
@@ -86,7 +115,7 @@ export class SubscriptionService {
     </p>
 
     <div style="text-align:center; margin: 26px 0;">
-      <a href="${confirmationLink}"
+      <a href="${linkHtml}"
         style="
           background-color: #ED1C24;
           color: #ffffff;
@@ -103,8 +132,8 @@ export class SubscriptionService {
     <p style="font-size: 14px; color: #6b7280; line-height: 1.4; margin-top: 20px;">
       Якщо кнопка не працює, скопіюйте та вставте це посилання у браузер:
       <br />
-      <a href="${confirmationLink}" style="color: #ED1C24; word-break: break-all;">
-        ${confirmationLink}
+      <a href="${linkHtml}" style="color: #ED1C24; word-break: break-all;">
+        ${linkHtml}
       </a>
     </p>
 
@@ -119,21 +148,22 @@ export class SubscriptionService {
   ): Promise<void> {
     try {
       await this.loggerService.logSubscription(name, email);
-      console.log('Лог подписки успешно записан.');
     } catch (error) {
       console.error('Ошибка при записи логов о подписке:', error);
     }
   }
 
-  async unsubscribe(email: string): Promise<{ message: string }> {
-    const subscription = await this.subscriptionModel.findOne({ email });
-
-    if (!subscription) {
+  async unsubscribe({
+    email,
+    token,
+  }: UnsubscribeDto): Promise<{ message: string }> {
+    if (token && !isValidSubscriptionToken('unsubscribe', email, token)) {
+      throw new ForbiddenException('Недійсне посилання');
+    }
+    const { deletedCount } = await this.subscriptionModel.deleteOne({ email });
+    if (!deletedCount) {
       throw new HttpException('Підписника не знайдено', HttpStatus.NOT_FOUND);
     }
-
-    await this.subscriptionModel.deleteOne({ email });
-
     return { message: 'Підписку успішно скасовано та запис видалено' };
   }
 }

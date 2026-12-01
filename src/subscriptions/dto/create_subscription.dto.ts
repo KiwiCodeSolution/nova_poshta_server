@@ -1,14 +1,12 @@
-import { IsBoolean, IsEmail, IsOptional, IsString } from 'class-validator';
+import { IsEmail, IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class CreateSubscriptionDto {
   @IsOptional()
   @IsString()
+  @MaxLength(100)
   name?: string;
 
-  @IsOptional()
-  @IsBoolean()
-  subscribed: boolean;
-
   @IsEmail()
+  @MaxLength(254)
   email: string;
 }
