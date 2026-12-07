@@ -1,75 +1,105 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="200" alt="Nest Logo" /></a>
-</p>
+# Профспілка працівників Нової пошти — API (бекенд)
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+REST API для сайту [profspilka.org](https://profspilka.org): новини, фотозвіти, ППО, контакти, захисники, файли, розсилка, заявки на вступ і звернення.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://coveralls.io/github/nestjs/nest?branch=master" target="_blank"><img src="https://coveralls.io/repos/github/nestjs/nest/badge.svg?branch=master#9" alt="Coverage" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+Фронтенд — окремий репозиторій [`TradeUnionNP`](https://github.com/KiwiCodeSolution/TradeUnionNP) (Next.js). На проді API доступне за `https://profspilka.org/bc/` (глобальний префікс `bc`).
 
-## Description
+## Стек
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+- NestJS 10 (Express), TypeScript
+- MongoDB через Mongoose (`@nestjs/mongoose`)
+- Авторизація: `AuthGuard` (Bearer JWT, `@nestjs/jwt`), паролі — bcrypt
+- Пошта: `@nestjs-modules/mailer`
+- Файли: multer (`diskStorage`), статика з тек `uploads*`
 
-## Installation
+## Швидкий старт
+
+Потрібні Node.js 18+ і MongoDB (локальна або віддалена).
 
 ```bash
-$ npm install
+npm install
+# створити .env у корені (див. нижче)
+npm run start:dev
 ```
 
-## Running the app
+API слухає порт **5000**: <http://localhost:5000/bc/>.
 
-```bash
-# development
-$ npm run start
+| Команда | Що робить |
+|---|---|
+| `npm run start:dev` | Запуск з перезапуском при змінах |
+| `npm run build` | Збірка в `dist/` (`nest build`). **Обов'язкова перед кожним комітом** |
+| `npm run start:prod` | Запуск зібраної версії (`node dist/main`) |
+| `npx tsc --noEmit -p tsconfig.json` | Перевірка типів |
+| `npx eslint "src/**/*.ts"` | Lint **без** `--fix` (скрипт `npm run lint` виправляє файли автоматично) |
+| `npm test` | Jest |
+| `npm run user:create` | Створити обліковий запис адмінки (інтерактивно, показує базу й питає підтвердження) |
+| `npm run user:password` | Змінити пароль адміна |
 
-# watch mode
-$ npm run start:dev
+> Скрипти `user:*` працюють з базою з `DATABASE_URL`. Перед запуском перевірте, **яка саме це база**.
 
-# production mode
-$ npm run start:prod
+## Змінні оточення
+
+Файл `.env` у корені (значення не комітимо):
+
+| Змінна | Призначення |
+|---|---|
+| `DATABASE_URL` | Рядок підключення до MongoDB |
+| `JWT_SECRET` | Секрет підпису JWT адмінів |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASSWORD`, `MAIL_FROM` | SMTP для листів |
+| `MEMBERSHIP_EMAILS` | Отримувачі заявок на вступ і звернень |
+| `BASE_URL` | Публічна адреса API (для посилань на картинки), за замовчуванням `http://localhost:5000` |
+| `FRONTEND_BASE_URL` | Адреса фронтенда (для посилань у листах), за замовчуванням `http://localhost:3000` |
+
+CORS зараз дозволений для `http://localhost:3000` (див. `src/main.ts`); на проді фронт і API на одному домені через nginx.
+
+## Структура
+
+```text
+src/
+  main.ts            старт, CORS, ValidationPipe, префікс bc
+  app.module.ts      підключення модулів і MongoDB
+  auth/              вхід, AuthGuard
+  users/             адміни; скрипти створення облікових записів
+  news/              новини (slug, розділи, дата публікації, статуси)
+  gallerey/          фотозвіти
+  ppo/               первинні профспілкові організації
+  contacts/          контакти сайту
+  defenders/         допомога захисникам
+  files/             завантаження й видача файлів
+  subscriptions/     підписка на новини, відписка
+  mailer/            заявки на вступ, форма звернень
+  utils/             допоміжне
+uploads*/, images/, doc/, preview/   файли, що завантажують редактори (на сервері — симлінки на окреме сховище)
 ```
 
-## Test
+Кожен модуль: `*.controller.ts` → `*.service.ts` → Mongoose-схема, DTO з `class-validator` у `dto/`.
 
-```bash
-# unit tests
-$ npm run test
+## Ендпоінти (префікс `/bc`)
 
-# e2e tests
-$ npm run test:e2e
+`auth`, `user`, `news`, `gallerey`, `ppo`, `contacts`, `defenders`, `files`, `subscription`, `email`.
 
-# test coverage
-$ npm run test:cov
-```
+- Публічні: читання контенту (`GET`), форми сайту, вхід.
+- Усе, що змінює дані (`POST`/`PUT`/`PATCH`/`DELETE`), — під `AuthGuard`.
+- Для перевірки токена: `GET /bc/auth/authorized` (401 без дійсного токена).
+- Вхідні дані валідуються глобально: `whitelist` і `forbidNonWhitelisted`.
 
-## Support
+## Гілки й деплой
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+| Гілка | Призначення |
+|---|---|
+| `pod_test` | Робоча гілка **і прод**: push або мердж сюди автоматично деплоїть API |
+| `main` | Знімок стану, що зараз на проді (оновлюється PR з `pod_test` після релізу) |
+| `feature_*`, `bugfix_*`, `docs_*` | Робочі гілки від свіжого `pod_test`, зливаються через PR |
 
-## Stay in touch
+Деплой (GitHub Actions): збірка для перевірки → SSH на сервер → оновлення коду → підключення `.env` і тек із файлами → `npm install` → `npm run build` → перезапуск pm2 → сповіщення в Telegram. Staging немає, відкат — revert-коміт.
 
-- Author - [Kamil Myśliwiec](https://kamilmysliwiec.com)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+**Зміни контракту API робимо сумісно:** спершу бекенд підтримує і старий, і новий формат → реліз фронтенда → прибираємо старе.
 
-## License
+## Перед комітом
 
-Nest is [MIT licensed](LICENSE).
+1. `npx tsc --noEmit -p tsconfig.json` і `npx eslint "src/**/*.ts"` (без `--fix`)
+2. `npx prettier --check --end-of-line auto <змінені файли>`
+3. `npm run build` — без помилок
+4. Список — завжди з пагінацією й `select`, ніколи вся колекція; користувацький текст у листах — екранувати; об'єкти з `req.body` не передавати прямо у фільтр Mongo
 
-# nova_poshta_server
+Секрети й значення з `.env` у коміти, PR і issue не потрапляють. Дані прод-бази без прямого рішення власника не змінюємо й не видаляємо.
