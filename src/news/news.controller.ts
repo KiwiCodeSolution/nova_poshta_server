@@ -7,11 +7,14 @@ import {
   Param,
   Body,
   UseGuards,
+  Query,
+  ValidationPipe,
 } from '@nestjs/common';
 import { AuthGuard } from 'src/auth/auth.guard';
 import { NewsService } from './news.service';
 import { CreateNewsDto } from './dto/createNews.dto';
 import { UpdateNewsDto } from './dto/updateNews.dto';
+import { ListNewsDto } from './dto/listNews.dto';
 
 @Controller('news')
 export class NewsController {
@@ -38,9 +41,30 @@ export class NewsController {
     return this.newsService.create(createNewsDto);
   }
 
+  // Без параметрів — стара повна відповідь (адмінка). З page/limit/section —
+  // лише опубліковані, одна сторінка карток без повного тексту.
   @Get()
-  findAll() {
-    return this.newsService.findAll();
+  findAll(
+    @Query(
+      new ValidationPipe({
+        transform: true,
+        whitelist: true,
+        forbidNonWhitelisted: true,
+      }),
+    )
+    query: ListNewsDto,
+  ) {
+    const { page, limit, section } = query;
+    if (page === undefined && limit === undefined && section === undefined) {
+      return this.newsService.findAll();
+    }
+    return this.newsService.findPage(page, limit, section);
+  }
+
+  // Має стояти перед ':slug'
+  @Get('sitemap')
+  findSitemap() {
+    return this.newsService.findSitemap();
   }
 
   @Get(':slug')

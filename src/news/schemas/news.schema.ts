@@ -48,3 +48,5 @@ export class News extends Document {
 export const NewsSchema = SchemaFactory.createForClass(News);
 
 NewsSchema.index({ title: 'text', content: 'text', sections: 'text' });
+// Публічний список: опубліковані від нових до старих
+NewsSchema.index({ status: 1, publishDate: -1, _id: -1 });
