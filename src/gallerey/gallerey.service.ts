@@ -13,6 +13,7 @@ import { LoggerService } from 'src/utils/logging/logger.service';
 import { slugify } from 'transliteration';
 import { ImageService } from './image.service';
 import { ConfigService } from './config';
+import { CardsPage, findCardsPage } from '../news/cards-page';
 
 @Injectable()
 export class GallereyService {
@@ -34,8 +35,6 @@ export class GallereyService {
   }
 
   async findById(id: string): Promise<Gallerey> {
-    const gallerey2 = await this.gallereyModel.find().exec();
-    console.log(gallerey2);
     const gallerey = await this.gallereyModel.findById(id).exec();
     if (!gallerey) {
       throw new NotFoundException(`Новина з ID ${id} не знайдена`);
@@ -147,6 +146,17 @@ export class GallereyService {
   async findAll(): Promise<Gallerey[]> {
     const gallereyArray = await this.gallereyModel.find().exec();
     return gallereyArray.map((gallerey) => this.addBaseUrlToImages(gallerey));
+  }
+
+  // Опубліковані фотозвіти, одна сторінка, лише поля картки (без повного тексту).
+  findPage(page = 1, limit = 9, section?: string): Promise<CardsPage> {
+    return findCardsPage(
+      this.gallereyModel,
+      this.configService.baseUrl,
+      page,
+      limit,
+      section,
+    );
   }
 
   async findBySlug(slug: string): Promise<Gallerey> {

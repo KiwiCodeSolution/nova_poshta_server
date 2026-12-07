@@ -17,7 +17,7 @@ import { ConfigService } from './config';
 import { CreateNewsDto } from './dto/createNews.dto';
 import { UpdateNewsDto } from './dto/updateNews.dto';
 import { ImageService } from './image.service';
-import { NewsCard, NewsCardSource, toNewsCard } from './news-card';
+import { CardsPage, findCardsPage } from './cards-page';
 import { News } from './schemas/news.schema';
 
 @Injectable()
@@ -46,8 +46,6 @@ export class NewsService {
   }
 
   async findById(id: string): Promise<News> {
-    const news2 = await this.newsModel.find().exec();
-    console.log(news2);
     const news = await this.newsModel.findById(id).exec();
     if (!news) {
       throw new NotFoundException(`Новина з ID ${id} не знайдена`);
@@ -321,65 +319,14 @@ export class NewsService {
   }
 
   // Опубліковані новини, одна сторінка, лише поля картки (без повного тексту).
-  async findPage(
-    page = 1,
-    limit = 9,
-    section?: string,
-  ): Promise<{
-    items: NewsCard[];
-    total: number;
-    page: number;
-    limit: number;
-  }> {
-    const filter: Record<string, unknown> = { status: 'published' };
-    if (section) filter.sections = section;
-
-    const [total, ids] = await Promise.all([
-      this.newsModel.countDocuments(filter),
-      this.newsModel
-        .find(filter)
-        .sort({ publishDate: -1, _id: -1 })
-        .skip((page - 1) * limit)
-        .limit(limit)
-        .select('_id')
-        .lean(),
-    ]);
-
-    // Повний текст до Node не їде: першу картинку з нього шукає сама MongoDB у перших
-
-    // 20 000 символів (довший шматок — це base64, який нам не потрібен, і регулярка на ньому
-
-    // падає з «match limit exceeded»).
-    const docs: NewsCardSource[] = await this.newsModel.aggregate([
-      { $match: { _id: { $in: ids.map((doc) => doc._id) } } },
-      {
-        $project: {
-          slug: 1,
-          title: 1,
-          previewText: 1,
-          publishDate: 1,
-          sections: 1,
-          status: 1,
-          previewImg: 1,
-          firstImg: {
-            $regexFind: {
-              input: { $substrCP: ['$content', 0, 20000] },
-              regex: '<img\\s[^>]*src="([^"]*)"',
-              options: 'i',
-            },
-          },
-        },
-      },
-    ]);
-
-    const baseUrl = this.configService.baseUrl;
-    const byId = new Map(docs.map((doc) => [String(doc._id), doc]));
-    const items = ids
-      .map((doc) => byId.get(String(doc._id)))
-      .filter((doc): doc is NewsCardSource => Boolean(doc))
-      .map((doc) => toNewsCard(doc, baseUrl));
-
-    return { items, total, page, limit };
+  findPage(page = 1, limit = 9, section?: string): Promise<CardsPage> {
+    return findCardsPage(
+      this.newsModel,
+      this.configService.baseUrl,
+      page,
+      limit,
+      section,
+    );
   }
 
   // Для sitemap: адреса й дата всіх опублікованих новин.

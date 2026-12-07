@@ -7,11 +7,14 @@ import {
   Param,
   Body,
   UseGuards,
+  Query,
+  ValidationPipe,
 } from '@nestjs/common';
 import { AuthGuard } from 'src/auth/auth.guard';
 import { GallereyService } from './gallerey.service';
 import { CreateGallereyDto } from './dto/createGallerey.dto';
 import { UpdateGallereyDto } from './dto/updateGallerey.dto';
+import { ListNewsDto } from '../news/dto/listNews.dto';
 
 @Controller('gallerey')
 export class GallereyController {
@@ -33,9 +36,24 @@ export class GallereyController {
     return this.gallereyService.create(createGallereyDto);
   }
 
+  // Без параметрів — стара повна відповідь (адмінка). З page/limit/section —
+  // лише опубліковані, одна сторінка карток без повного тексту.
   @Get()
-  findAll() {
-    return this.gallereyService.findAll();
+  findAll(
+    @Query(
+      new ValidationPipe({
+        transform: true,
+        whitelist: true,
+        forbidNonWhitelisted: true,
+      }),
+    )
+    query: ListNewsDto,
+  ) {
+    const { page, limit, section } = query;
+    if (page === undefined && limit === undefined && section === undefined) {
+      return this.gallereyService.findAll();
+    }
+    return this.gallereyService.findPage(page, limit, section);
   }
 
   @Get(':slug')
