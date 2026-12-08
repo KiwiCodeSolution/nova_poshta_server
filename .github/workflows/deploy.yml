@@ -3,7 +3,7 @@ name: Deploy Backend to Server
 on:
   push:
     branches:
-      - pod_test
+      - main  # Пайплайн запускається тільки при push у main (реліз). dev — інтеграційна, не деплоїться
 
 jobs:
   # ----------------- ЕТАП 1: ТЕСТУВАННЯ -----------------
@@ -73,9 +73,9 @@ jobs:
             # (Git commands preserved as per your setup)
             eval \$(ssh-agent -s) &&
             ssh-add ~/.ssh/yevbober_rsa &&
-            git fetch origin pod_test &&
+            git fetch origin main &&
             git checkout backend &&
-            git reset --hard origin/pod_test &&
+            git reset --hard origin/main &&
 
             echo '🔹 Крок 2: Створення посилань на дані (Symlinks)' &&
             # Ця команда видаляє порожні папки, якщо Git їх створив, і замінює на посилання
