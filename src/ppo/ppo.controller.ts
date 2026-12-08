@@ -12,8 +12,8 @@ import {
 } from '@nestjs/common';
 import { AuthGuard } from 'src/auth/auth.guard';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
-import { diskStorage } from 'multer';
-import * as path from 'path';
+import { memoryStorage } from 'multer';
+import { MAX_IMAGE_SIZE, saveImage } from 'src/files/save-upload';
 import { CreatePpoDto } from './dto/create-ppo.dto';
 import { UpdatePpoDto } from './dto/update-ppo.dto';
 import { PpoService } from './ppo.service';
@@ -52,37 +52,20 @@ export class PpoController {
         { name: 'avatar', maxCount: 1 },
         { name: 'image', maxCount: 1 },
       ],
-      {
-        storage: diskStorage({
-          destination: './images/ppo',
-          filename: (req, file, cb) => {
-            const rawLink = req.params.link;
-            const safeLink = rawLink.replace(/[\/\\]/g, '-');
-            const ext = path.extname(file.originalname);
-            const unique = Date.now();
-
-            if (file.fieldname === 'avatar') {
-              cb(null, `${safeLink}-avatar-${unique}${ext}`);
-            } else {
-              cb(null, `${safeLink}-${unique}${ext}`);
-            }
-          },
-        }),
-      },
+      { storage: memoryStorage(), limits: { fileSize: MAX_IMAGE_SIZE } },
     ),
   )
-  update(
+  async update(
     @Param('id') id: string,
     @UploadedFiles()
     files: { avatar?: Express.Multer.File[]; image?: Express.Multer.File[] },
     @Body() dto: UpdatePpoDto,
   ) {
-    return this.ppoService.updateWithFiles(
-      id,
-      dto,
-      files.image?.[0],
-      files.avatar?.[0],
-    );
+    const image = files?.image?.[0];
+    const avatar = files?.avatar?.[0];
+    await saveImage(image, './images/ppo');
+    await saveImage(avatar, './images/ppo');
+    return this.ppoService.updateWithFiles(id, dto, image, avatar);
   }
 
   @Delete(':id')

@@ -12,11 +12,17 @@ import {
 } from '@nestjs/common';
 import { AuthGuard } from 'src/auth/auth.guard';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { diskStorage } from 'multer';
-import { extname } from 'path';
+import { memoryStorage } from 'multer';
+import { MAX_IMAGE_SIZE, saveImage } from 'src/files/save-upload';
 import { DefendersService } from './defenders.service';
 import { CreateDefenderDto } from './dto/create-defender.dto';
 import { UpdateDefenderDto } from './dto/update-defender.dto';
+
+const imageUpload = () =>
+  FileInterceptor('image', {
+    storage: memoryStorage(),
+    limits: { fileSize: MAX_IMAGE_SIZE },
+  });
 
 @Controller('defenders')
 export class DefendersController {
@@ -24,21 +30,12 @@ export class DefendersController {
 
   @Post()
   @UseGuards(AuthGuard)
-  @UseInterceptors(
-    FileInterceptor('image', {
-      storage: diskStorage({
-        destination: './uploads',
-        filename: (req, file, cb) => {
-          const unique = Date.now() + '-' + Math.round(Math.random() * 1e9);
-          cb(null, unique + extname(file.originalname));
-        },
-      }),
-    }),
-  )
+  @UseInterceptors(imageUpload())
   async create(
     @Body() dto: CreateDefenderDto,
     @UploadedFile() file: Express.Multer.File,
   ) {
+    await saveImage(file, './uploads');
     return this.defendersService.create(dto, file);
   }
 
@@ -59,23 +56,13 @@ export class DefendersController {
 
   @Patch(':id')
   @UseGuards(AuthGuard)
-  @UseInterceptors(
-    FileInterceptor('image', {
-      storage: diskStorage({
-        destination: './uploads',
-        filename: (req, file, cb) => {
-          const uniqueSuffix =
-            Date.now() + '-' + Math.round(Math.random() * 1e9);
-          cb(null, uniqueSuffix + extname(file.originalname));
-        },
-      }),
-    }),
-  )
-  update(
+  @UseInterceptors(imageUpload())
+  async update(
     @Param('id') id: string,
     @Body() dto: UpdateDefenderDto,
     @UploadedFile() file?: Express.Multer.File,
   ) {
+    await saveImage(file, './uploads');
     return this.defendersService.update(id, dto, file);
   }
 
