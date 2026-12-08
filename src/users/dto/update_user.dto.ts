@@ -1,22 +1,44 @@
 import {
   IsEmail,
-  IsInt,
+  IsIn,
+  IsNotEmpty,
   IsOptional,
   IsString,
-  Max,
-  Min,
+  MaxLength,
+  MinLength,
 } from 'class-validator';
+import { USER_ROLES, UserRole } from '../schemas/user.schema';
+
+export const MIN_PASSWORD_LENGTH = 12;
+// bcrypt враховує лише перші 72 байти
+const MAX_PASSWORD_LENGTH = 72;
 
 export class UpdateUserDto {
   @IsOptional()
   @IsString()
-  readonly name: string;
+  @IsNotEmpty()
+  @MaxLength(50)
+  readonly username?: string;
 
   @IsOptional()
   @IsEmail()
-  readonly email: string;
+  @MaxLength(254)
+  readonly email?: string;
 
   @IsOptional()
   @IsString()
-  readonly phone: string;
+  @IsNotEmpty()
+  @MaxLength(30)
+  readonly phone?: string;
+
+  // новий пароль; бек хешує
+  @IsOptional()
+  @IsString()
+  @MinLength(MIN_PASSWORD_LENGTH)
+  @MaxLength(MAX_PASSWORD_LENGTH)
+  readonly password?: string;
+
+  @IsOptional()
+  @IsIn(USER_ROLES)
+  readonly role?: UserRole;
 }
