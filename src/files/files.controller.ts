@@ -1,51 +1,43 @@
-import { Controller, Post, UseInterceptors, UploadedFile, Delete, Param, HttpException, HttpStatus, Get, Res } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  UseInterceptors,
+  UploadedFile,
+  Param,
+  HttpStatus,
+  Get,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import { AuthGuard } from 'src/auth/auth.guard';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { diskStorage } from 'multer';
-import { FilesService } from './files.service';
+import { memoryStorage } from 'multer';
+import { safeFilePath } from './safe-file-path';
+import { MAX_DOCUMENT_SIZE, saveDocument } from './save-upload';
 import { Express } from 'express';
 import { join } from 'path';
 import { Response } from 'express';
 
-// http://localhost:5000/api/files/qwerty.jpeg
-// http://localhost:5000/api/files/1.pdf
-// Женя по таким путям відает файли ))))
-
+const documentsDir = () => join(process.cwd(), 'doc');
 
 @Controller('files')
 export class FilesController {
-  constructor(private readonly filesService: FilesService) { }
   @Post('upload')
+  @UseGuards(AuthGuard)
   @UseInterceptors(
     FileInterceptor('file', {
-      storage: diskStorage({
-        destination: './doc',
-        filename: (req, file, cb) => {
-          const fileName = file.originalname;
-          cb(null, fileName);
-        },
-      }),
-      limits: { fileSize: 50 * 1024 * 1024 },
-      fileFilter: (req, file, cb) => {
-        const allowedTypes = ['image/jpeg', 'image/png', 'application/pdf'];
-        if (allowedTypes.includes(file.mimetype)) {
-          cb(null, true);
-        } else {
-          cb(new Error('Недопустимий формат файлу'), false);
-        }
-      },
+      storage: memoryStorage(),
+      limits: { fileSize: MAX_DOCUMENT_SIZE },
     }),
   )
   async uploadFile(@UploadedFile() file: Express.Multer.File) {
-    try {
-      return this.filesService.handleFileUpload(file);
-    } catch (error) {
-      console.error('Помилка завантаження файлу:', error.message);
-      throw new HttpException('Не вдалося завантажити файл', HttpStatus.INTERNAL_SERVER_ERROR);
-    }
+    const fileName = await saveDocument(file, documentsDir());
+    return { message: 'Файл успішно завантажено або оновлено', fileName };
   }
+
   @Get(':filename')
   async getFile(@Param('filename') filename: string, @Res() res: Response) {
-    const filePath = join(process.cwd(), 'doc', filename);
+    const filePath = safeFilePath(documentsDir(), filename);
     return res.sendFile(filePath, (err) => {
       if (err) {
         console.error('Помилка при відправці файлу:', err);
@@ -53,10 +45,4 @@ export class FilesController {
       }
     });
   }
-
-  @Delete('delete/:filename')
-  async deleteFile(@Param('filename') filename: string) {
-    return this.filesService.deleteFile(filename);
-  }
-
 }

@@ -3,7 +3,6 @@ import { Document } from 'mongoose';
 
 @Schema()
 export class Contacts extends Document {
-
   @Prop({ unique: true })
   mail: string;
 
@@ -17,13 +16,19 @@ export class Contacts extends Document {
   messenger: string;
 
   @Prop({ unique: true })
- instagram: string;
+  instagram: string;
 
   @Prop({ unique: true })
   youtube: string;
 
   @Prop({ unique: true })
   facebook: string;
+
+  @Prop({ unique: true })
+  telegrambot: string;
+
+  @Prop({ unique: true })
+  viberbot: string;
 }
 
 export const ContactsSchema = SchemaFactory.createForClass(Contacts);

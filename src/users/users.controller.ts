@@ -10,40 +10,38 @@ import {
 } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create_user.dto';
-import { User } from './schemas/user.schema';
 import { UpdateUserDto } from './dto/update_user.dto';
 import { AuthGuard } from 'src/auth/auth.guard';
+import { RootGuard } from 'src/auth/root.guard';
 
+// Керування обліковими записами адмінки — лише root
+@UseGuards(AuthGuard, RootGuard)
 @Controller('user')
 export class UserController {
   constructor(private readonly usersService: UsersService) {}
 
-  @Post()
-  create(@Body() createUserDto: CreateUserDto): Promise<User> {
-    return this.usersService.create(createUserDto);
-  }
-
-  @UseGuards(AuthGuard)
   @Get()
-  findAll(): Promise<User[]> {
+  findAll() {
     return this.usersService.findAll();
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string): Promise<User> {
+  findOne(@Param('id') id: string) {
     return this.usersService.findOne(id);
   }
 
+  @Post()
+  create(@Body() createUserDto: CreateUserDto) {
+    return this.usersService.create(createUserDto);
+  }
+
   @Put(':id')
-  update(
-    @Param('id') id: string,
-    @Body() updateUserDto: UpdateUserDto,
-  ): Promise<User> {
+  update(@Param('id') id: string, @Body() updateUserDto: UpdateUserDto) {
     return this.usersService.update(id, updateUserDto);
   }
 
   @Delete(':id')
-  remove(@Param('id') id: string): Promise<User> {
+  remove(@Param('id') id: string) {
     return this.usersService.remove(id);
   }
 }
