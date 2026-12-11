@@ -1,18 +1,25 @@
-import { Test, TestingModule } from '@nestjs/testing';
+import { BadRequestException } from '@nestjs/common';
 import { NewsController } from './news.controller';
 
 describe('NewsController', () => {
-  let controller: NewsController;
+  const service = { uploadImage: jest.fn() };
+  const controller = new NewsController(service as any);
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      controllers: [NewsController],
-    }).compile();
+  beforeEach(() => jest.resetAllMocks());
 
-    controller = module.get<NewsController>(NewsController);
+  it('upload-image без файлу — 400', () => {
+    expect(() => controller.uploadImage(undefined)).toThrow(
+      BadRequestException,
+    );
+    expect(service.uploadImage).not.toHaveBeenCalled();
   });
 
-  it('should be defined', () => {
-    expect(controller).toBeDefined();
+  it('upload-image передає буфер файлу в сервіс', () => {
+    const buffer = Buffer.from('x');
+    service.uploadImage.mockReturnValue({ location: 'u' });
+    expect(controller.uploadImage({ buffer } as any)).toEqual({
+      location: 'u',
+    });
+    expect(service.uploadImage).toHaveBeenCalledWith(buffer);
   });
 });

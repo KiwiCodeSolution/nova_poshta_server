@@ -1,18 +1,9 @@
-import { Test, TestingModule } from '@nestjs/testing';
 import { PpoController } from './ppo.controller';
 
 describe('PpoController', () => {
-  let controller: PpoController;
+  const controller = new PpoController({} as any);
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      controllers: [PpoController],
-    }).compile();
-
-    controller = module.get<PpoController>(PpoController);
-  });
-
-  it('should be defined', () => {
+  it('створюється', () => {
     expect(controller).toBeDefined();
   });
 });
