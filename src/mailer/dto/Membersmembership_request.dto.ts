@@ -1,11 +1,13 @@
-import { IsEmail, IsOptional, IsString } from 'class-validator';
+import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
 
 export class MembershipRequestDto {
-  @IsOptional()
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
   region: string;
 
-  @IsOptional()
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(30)
   phone: string;
 }

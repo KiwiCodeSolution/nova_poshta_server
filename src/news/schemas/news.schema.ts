@@ -42,6 +42,10 @@ export class News extends Document {
   @Prop({ type: String })
   previewText: string;
 
+  // null — розсилки ще не було; у старих новин поля немає зовсім (вважаємо розісланими)
+  @Prop({ type: Date, default: null, select: false })
+  newsletterSentAt?: Date | null;
+
   images: string[];
 }
 

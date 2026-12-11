@@ -11,9 +11,11 @@ import { Ppo } from 'src/ppo/schemas/ppo.schema';
 import { LoggerService } from 'src/utils/logging/logger.service';
 import { slugify } from 'transliteration';
 import { Gallerey } from '../gallerey/schemas/gallerey.schema';
+import { escapeHtml } from '../mailer/escape-html';
 import { MailerService } from '../mailer/mailer.service';
 import { PpoService } from '../ppo/ppo.service';
 import { Subscription } from '../subscriptions/schemas/subscription.schema';
+import { subscriptionLink } from '../subscriptions/subscription-links';
 import { ConfigService } from './config';
 import { CreateNewsDto } from './dto/createNews.dto';
 import { UpdateNewsDto } from './dto/updateNews.dto';
@@ -26,6 +28,8 @@ const MAX_INLINE_IMAGES = 20;
 
 @Injectable()
 export class NewsService {
+  private readonly logger = new Logger(NewsService.name);
+
   constructor(
     @InjectModel(News.name) private newsModel: Model<News>,
     @InjectModel(Ppo.name) private ppoModel: Model<Ppo>,
@@ -166,23 +170,59 @@ export class NewsService {
 
     const savedNews = await news.save();
 
-    await this.sendNewsToSubscribers(savedNews);
+    this.queueNewsletter(savedNews);
 
     return savedNews;
   }
 
-  private async sendNewsToSubscribers(news: News): Promise<void> {
-    const subscribers = await this.subscriptionModel.find({ subscribed: true });
+  // У фоні: адмінка не чекає, поки відправляться всі листи
+  private queueNewsletter(news: News): void {
+    if (news.status !== 'published') return;
+    this.sendNewsletterOnce(news).catch((error) =>
+      this.logger.error(`Помилка розсилки новини: ${error.message}`),
+    );
+  }
+
+  private async sendNewsletterOnce(news: News): Promise<void> {
+    // атомарна позначка: лист про новину йде лише раз
+    const { modifiedCount } = await this.newsModel.updateOne(
+      { _id: news._id, newsletterSentAt: { $type: 'null' } },
+      { newsletterSentAt: new Date() },
+    );
+    if (!modifiedCount) return;
+
+    const subscribers = await this.subscriptionModel
+      .find({ subscribed: true })
+      .select('email')
+      .lean();
     const newsLink = `https://profspilka.org/uk/novyny/${news.slug}`;
 
-    const emailPromises = subscribers.map((subscriber) => {
-      const unsubscribeLink = `https://profspilka.org/uk/subscription/unsubscribe?email=${subscriber.email}`;
+    let failed = 0;
+    // по черзі, а не всі разом — щоб не впертися в ліміти поштового сервера
+    for (const { email } of subscribers) {
+      try {
+        await this.sendNewsLetterTo(email, news.title, newsLink);
+      } catch {
+        failed++;
+      }
+    }
+    this.logger.log(
+      `Розсилка новини: листів ${subscribers.length}, не надіслано ${failed}`,
+    );
+  }
 
-      return this.mailerService.sendMail(
-        subscriber.email,
-        `Нова публікація: ${news.title}`,
-        `Деталі публікації доступні за посиланням: ${newsLink}`,
-        `
+  private async sendNewsLetterTo(
+    email: string,
+    title: string,
+    newsLink: string,
+  ): Promise<void> {
+    const unsubscribeLink = escapeHtml(subscriptionLink('unsubscribe', email));
+
+    return this.mailerService.sendMail(
+      email,
+      `Нова публікація: ${title}`,
+      `Деталі публікації доступні за посиланням: ${newsLink}`,
+      `
       <div style="max-width: 600px; margin: 0 auto; padding: 24px; background: #ffffff; border-radius: 12px; border: 1px solid #e5e7eb; font-family: 'Segoe UI', Arial, sans-serif; color: #111827;">
 
         <div style="text-align:center; margin-bottom: 24px;">
@@ -194,7 +234,7 @@ export class NewsService {
         </p>
 
         <div style="background: #f9fafb; padding: 16px 20px; border-radius: 10px; border-left: 4px solid #ED1C24; margin: 20px 0;">
-          <h2 style="font-size: 20px; margin: 0; font-weight: 600;">${news.title}</h2>
+          <h2 style="font-size: 20px; margin: 0; font-weight: 600;">${escapeHtml(title)}</h2>
         </div>
 
         <p style="font-size: 16px; line-height: 1.5;">
@@ -234,15 +274,7 @@ export class NewsService {
 
       </div>
       `,
-      );
-    });
-
-    try {
-      await Promise.all(emailPromises);
-      console.log('Розсилка новин успішно виконана');
-    } catch (error) {
-      console.error('Помилка під час розсилки новин:', error);
-    }
+    );
   }
 
   async searchNews(searchParams: any): Promise<any[]> {
@@ -380,6 +412,8 @@ export class NewsService {
     if (!updatedNews) {
       throw new NotFoundException('News not found');
     }
+
+    this.queueNewsletter(updatedNews);
 
     return updatedNews;
   }
