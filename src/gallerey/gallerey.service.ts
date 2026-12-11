@@ -1,5 +1,5 @@
-import { Logger } from '@nestjs/common';
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -13,6 +13,10 @@ import { LoggerService } from 'src/utils/logging/logger.service';
 import { slugify } from 'transliteration';
 import { ImageService } from './image.service';
 import { ConfigService } from './config';
+import { CardsPage, findCardsPage } from '../news/cards-page';
+
+// Скільки зображень, вставлених у текст base64 чи чужою адресою, обробляємо за один запис
+const MAX_INLINE_IMAGES = 20;
 
 @Injectable()
 export class GallereyService {
@@ -22,11 +26,15 @@ export class GallereyService {
     private readonly imageService: ImageService,
     private readonly configService: ConfigService,
   ) {}
-  async uploadPreviewImage(previewImage: string, title: string) {
-    const previewImageObj = await this.imageService.savePreviewImage(
-      previewImage,
-      title,
-    );
+  // Зображення з редактора: файл → WebP → адреса для вставки в текст (формат відповіді TinyMCE)
+  async uploadImage(file: Buffer): Promise<{ location: string }> {
+    const saved = await this.imageService.saveUpload(file);
+    return { location: `${this.configService.baseUrl}${saved.url}` };
+  }
+
+  async uploadPreviewImage(previewImage: string) {
+    const previewImageObj =
+      await this.imageService.savePreviewImage(previewImage);
     return {
       message: 'Зображення попереднього перегляду успішно завантажено',
       url: previewImageObj.url,
@@ -34,8 +42,6 @@ export class GallereyService {
   }
 
   async findById(id: string): Promise<Gallerey> {
-    const gallerey2 = await this.gallereyModel.find().exec();
-    console.log(gallerey2);
     const gallerey = await this.gallereyModel.findById(id).exec();
     if (!gallerey) {
       throw new NotFoundException(`Новина з ID ${id} не знайдена`);
@@ -82,8 +88,6 @@ export class GallereyService {
 
   async create(createGallereyDto: CreateGallereyDto): Promise<Gallerey> {
     const slug = this.generateSlug(createGallereyDto.title);
-    const baseUrl = this.configService.baseUrl;
-
     const existingGallerey = await this.gallereyModel.findOne({ slug });
     if (existingGallerey) {
       throw new ConflictException(`Новина з ярликом "${slug}" вже існує`);
@@ -96,17 +100,25 @@ export class GallereyService {
     let match: any[];
     const imagePromises = [];
 
+    // Картинки, завантажені з редактора окремо (POST upload-image), вже наші: лишаємо як є.
+    // Обробляємо лише вставлені в текст base64 і чужі адреси (старий шлях), їх кількість обмежена.
+    content = content
+      .split(`${this.configService.baseUrl}/uploads_gallerey/`)
+      .join('/uploads_gallerey/');
+
     while ((match = imageRegex.exec(content)) !== null) {
       const imageUrl = match[1];
+      if (imageUrl.startsWith('/uploads_gallerey/')) continue;
+      if (imagePromises.length >= MAX_INLINE_IMAGES) {
+        throw new BadRequestException(
+          `Забагато зображень у тексті (понад ${MAX_INLINE_IMAGES}): додавайте їх через редактор`,
+        );
+      }
 
       if (imageUrl.startsWith('data:image/')) {
-        imagePromises.push(
-          this.imageService.saveBase64Image(imageUrl, createGallereyDto.title),
-        );
+        imagePromises.push(this.imageService.saveBase64Image(imageUrl));
       } else {
-        imagePromises.push(
-          this.imageService.downloadImage(imageUrl, createGallereyDto.title),
-        );
+        imagePromises.push(this.imageService.downloadImage(imageUrl));
       }
     }
 
@@ -149,6 +161,17 @@ export class GallereyService {
     return gallereyArray.map((gallerey) => this.addBaseUrlToImages(gallerey));
   }
 
+  // Опубліковані фотозвіти, одна сторінка, лише поля картки (без повного тексту).
+  findPage(page = 1, limit = 9, section?: string): Promise<CardsPage> {
+    return findCardsPage(
+      this.gallereyModel,
+      this.configService.baseUrl,
+      page,
+      limit,
+      section,
+    );
+  }
+
   async findBySlug(slug: string): Promise<Gallerey> {
     const gallerey = await this.gallereyModel.findOne({ slug }).exec();
     if (!gallerey) throw new NotFoundException('Gallerey not found');
@@ -171,6 +194,18 @@ export class GallereyService {
     if (gallerey) {
       await this.loggerService.logDeletion(gallerey.title, userId);
       console.log('Новина успішно видалена та залогована.');
+      await this.imageService.removeUnused(
+        this.configService.baseUrl,
+        gallerey,
+        async (pattern) =>
+          !!(await this.gallereyModel.exists({
+            $or: [
+              { content: pattern },
+              { previewImg: pattern },
+              { images: pattern },
+            ],
+          })),
+      );
     } else {
       throw new NotFoundException('Gallerey not found');
     }

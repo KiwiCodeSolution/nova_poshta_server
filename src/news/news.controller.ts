@@ -7,11 +7,19 @@ import {
   Param,
   Body,
   UseGuards,
+  UseInterceptors,
+  UploadedFile,
+  BadRequestException,
+  Query,
+  ValidationPipe,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
 import { AuthGuard } from 'src/auth/auth.guard';
 import { NewsService } from './news.service';
 import { CreateNewsDto } from './dto/createNews.dto';
 import { UpdateNewsDto } from './dto/updateNews.dto';
+import { ListNewsDto } from './dto/listNews.dto';
 
 @Controller('news')
 export class NewsController {
@@ -21,6 +29,20 @@ export class NewsController {
   // async uploadPreviewImage(@Body() body: { previewImage: string, title: string }) {
   //   return this.newsService.uploadPreviewImage(body.previewImage, body.title);
   // }
+
+  // Зображення з редактора TinyMCE: до 30 МБ, далі sharp зменшує й конвертує у WebP
+  @Post('upload-image')
+  @UseGuards(AuthGuard)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: 30 * 1024 * 1024, files: 1 },
+    }),
+  )
+  uploadImage(@UploadedFile() file?: Express.Multer.File) {
+    if (!file) throw new BadRequestException('Файл не передано');
+    return this.newsService.uploadImage(file.buffer);
+  }
 
   @Get('id/:id')
   async findById(@Param('id') id: string) {
@@ -38,9 +60,30 @@ export class NewsController {
     return this.newsService.create(createNewsDto);
   }
 
+  // Без параметрів — стара повна відповідь (адмінка). З page/limit/section —
+  // лише опубліковані, одна сторінка карток без повного тексту.
   @Get()
-  findAll() {
-    return this.newsService.findAll();
+  findAll(
+    @Query(
+      new ValidationPipe({
+        transform: true,
+        whitelist: true,
+        forbidNonWhitelisted: true,
+      }),
+    )
+    query: ListNewsDto,
+  ) {
+    const { page, limit, section } = query;
+    if (page === undefined && limit === undefined && section === undefined) {
+      return this.newsService.findAll();
+    }
+    return this.newsService.findPage(page, limit, section);
+  }
+
+  // Має стояти перед ':slug'
+  @Get('sitemap')
+  findSitemap() {
+    return this.newsService.findSitemap();
   }
 
   @Get(':slug')

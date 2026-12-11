@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   Logger,
@@ -17,7 +18,11 @@ import { ConfigService } from './config';
 import { CreateNewsDto } from './dto/createNews.dto';
 import { UpdateNewsDto } from './dto/updateNews.dto';
 import { ImageService } from './image.service';
+import { CardsPage, findCardsPage } from './cards-page';
 import { News } from './schemas/news.schema';
+
+// Скільки зображень, вставлених у текст base64 чи чужою адресою, обробляємо за один запис
+const MAX_INLINE_IMAGES = 20;
 
 @Injectable()
 export class NewsService {
@@ -33,11 +38,15 @@ export class NewsService {
     private readonly configService: ConfigService,
     private readonly ppoService: PpoService,
   ) {}
-  async uploadPreviewImage(previewImage: string, title: string) {
-    const previewImageObj = await this.imageService.savePreviewImage(
-      previewImage,
-      title,
-    );
+  // Зображення з редактора: файл → WebP → адреса для вставки в текст (формат відповіді TinyMCE)
+  async uploadImage(file: Buffer): Promise<{ location: string }> {
+    const saved = await this.imageService.saveUpload(file);
+    return { location: `${this.configService.baseUrl}${saved.url}` };
+  }
+
+  async uploadPreviewImage(previewImage: string) {
+    const previewImageObj =
+      await this.imageService.savePreviewImage(previewImage);
     return {
       message: 'Зображення попереднього перегляду успішно завантажено',
       url: previewImageObj.url,
@@ -45,8 +54,6 @@ export class NewsService {
   }
 
   async findById(id: string): Promise<News> {
-    const news2 = await this.newsModel.find().exec();
-    console.log(news2);
     const news = await this.newsModel.findById(id).exec();
     if (!news) {
       throw new NotFoundException(`Новина з ID ${id} не знайдена`);
@@ -106,17 +113,25 @@ export class NewsService {
     let match: any[];
     const imagePromises = [];
 
+    // Картинки, завантажені з редактора окремо (POST upload-image), вже наші: лишаємо як є.
+    // Обробляємо лише вставлені в текст base64 і чужі адреси (старий шлях), їх кількість обмежена.
+    content = content
+      .split(`${this.configService.baseUrl}/uploads/`)
+      .join('/uploads/');
+
     while ((match = imageRegex.exec(content)) !== null) {
       const imageUrl = match[1];
+      if (imageUrl.startsWith('/uploads/')) continue;
+      if (imagePromises.length >= MAX_INLINE_IMAGES) {
+        throw new BadRequestException(
+          `Забагато зображень у тексті (понад ${MAX_INLINE_IMAGES}): додавайте їх через редактор`,
+        );
+      }
 
       if (imageUrl.startsWith('data:image/')) {
-        imagePromises.push(
-          this.imageService.saveBase64Image(imageUrl, createNewsDto.title),
-        );
+        imagePromises.push(this.imageService.saveBase64Image(imageUrl));
       } else {
-        imagePromises.push(
-          this.imageService.downloadImage(imageUrl, createNewsDto.title),
-        );
+        imagePromises.push(this.imageService.downloadImage(imageUrl));
       }
     }
 
@@ -319,6 +334,26 @@ export class NewsService {
     return newsArray.map((news) => this.addBaseUrlToImages(news));
   }
 
+  // Опубліковані новини, одна сторінка, лише поля картки (без повного тексту).
+  findPage(page = 1, limit = 9, section?: string): Promise<CardsPage> {
+    return findCardsPage(
+      this.newsModel,
+      this.configService.baseUrl,
+      page,
+      limit,
+      section,
+    );
+  }
+
+  // Для sitemap: адреса й дата всіх опублікованих новин.
+  async findSitemap(): Promise<{ slug: string; publishDate: Date | null }[]> {
+    return this.newsModel
+      .find({ status: 'published' })
+      .select('slug publishDate -_id')
+      .sort({ publishDate: -1 })
+      .lean();
+  }
+
   async findBySlug(slug: string): Promise<News> {
     const news = await this.newsModel.findOne({ slug }).exec();
     if (!news) throw new NotFoundException('News not found');
@@ -354,6 +389,18 @@ export class NewsService {
     if (news) {
       await this.loggerService.logDeletion(news.title, userId);
       console.log('Новина успішно видалена та залогована.');
+      await this.imageService.removeUnused(
+        this.configService.baseUrl,
+        news,
+        async (pattern) =>
+          !!(await this.newsModel.exists({
+            $or: [
+              { content: pattern },
+              { previewImg: pattern },
+              { images: pattern },
+            ],
+          })),
+      );
     } else {
       throw new NotFoundException('News not found');
     }
