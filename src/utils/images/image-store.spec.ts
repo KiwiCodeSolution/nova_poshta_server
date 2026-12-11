@@ -110,6 +110,39 @@ describe('ImageStore', () => {
       expect(content).toBe('<img src="/uploads_test/c.webp">');
     });
 
+    it('адресу з `&amp;` качає як `&`, а в тексті підміняє запис як є', async () => {
+      const download = jest.spyOn(store, 'downloadImage').mockResolvedValue({
+        originalUrl: 'x',
+        filename: 'q.webp',
+        url: '/uploads_test/q.webp',
+      });
+      const { content } = await store.prepareContent(
+        '<img src="https://cdn.test/a.jpg?w=1&amp;h=2">',
+        base,
+      );
+      expect(download).toHaveBeenCalledWith('https://cdn.test/a.jpg?w=1&h=2');
+      expect(content).toBe('<img src="/uploads_test/q.webp">');
+    });
+
+    it('збій на другій картинці прибирає файл першої', async () => {
+      jest.spyOn(store, 'downloadImage').mockResolvedValueOnce({
+        originalUrl: 'x',
+        filename: 'first.webp',
+        url: '/uploads_test/first.webp',
+      });
+      jest
+        .spyOn(store, 'downloadImage')
+        .mockRejectedValueOnce(new BadRequestException('bad'));
+      const remove = jest.spyOn(store, 'remove').mockResolvedValue(1);
+      await expect(
+        store.prepareContent(
+          '<img src="https://a.test/1.jpg"><img src="https://a.test/2.jpg">',
+          base,
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(remove).toHaveBeenCalledWith(['first.webp']);
+    });
+
     it('понад 20 зображень відхиляє до збереження', async () => {
       const save = jest.spyOn(store, 'downloadImage');
       const html = Array.from(

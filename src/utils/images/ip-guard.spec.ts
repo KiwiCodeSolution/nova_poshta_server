@@ -1,10 +1,13 @@
 import { isPublicAddress } from './ip-guard';
 
 describe('isPublicAddress', () => {
-  it.each(['8.8.8.8', '93.184.216.34', '2606:4700:4700::1111'])(
-    'пропускає публічну %s',
-    (ip) => expect(isPublicAddress(ip)).toBe(true),
-  );
+  it.each([
+    '8.8.8.8',
+    '93.184.216.34',
+    '2606:4700:4700::1111',
+    '::ffff:808:808', // 8.8.8.8 у мапованому записі
+    '64:ff9b::808:808',
+  ])('пропускає публічну %s', (ip) => expect(isPublicAddress(ip)).toBe(true));
 
   it.each([
     '127.0.0.1',
@@ -21,6 +24,16 @@ describe('isPublicAddress', () => {
     'fd00::1',
     'fe80::1',
     '::ffff:127.0.0.1',
+    // той самий loopback у шістнадцятковому записі, який видає URL
+    '::ffff:7f00:1',
+    '::ffff:a9fe:a9fe', // 169.254.169.254
+    '::ffff:0a00:0001', // 10.0.0.1
+    '::127.0.0.1',
+    '64:ff9b::7f00:1', // NAT64 → 127.0.0.1
+    '2002:7f00:1::', // 6to4 → 127.0.0.1
+    '2001:0:4136:e378:8000:63bf:3fff:fdd2', // Teredo
+    'fec0::1',
+    'ff02::1',
     'не-адреса',
   ])('блокує %s', (ip) => expect(isPublicAddress(ip)).toBe(false));
 });

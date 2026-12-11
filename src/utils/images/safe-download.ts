@@ -1,6 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
 import axios from 'axios';
+import { lookup as dnsLookup } from 'dns';
 import { lookup } from 'dns/promises';
+import * as http from 'http';
+import * as https from 'https';
 import { isPublicAddress } from './ip-guard';
 
 const TIMEOUT_MS = 10_000;
@@ -29,6 +32,26 @@ export async function assertSafeUrl(rawUrl: string): Promise<URL> {
   return url;
 }
 
+// Пошук адреси саме в момент з'єднання: з'єднуємось із тією IP, яку перевірили.
+// Без цього DNS міг би віддати публічну адресу для assertSafeUrl і внутрішню для самого запиту.
+export const safeLookup = (
+  hostname: string,
+  options: any,
+  callback: (...args: any[]) => void,
+): void => {
+  dnsLookup(hostname, options, (error, address, family) => {
+    if (error) return callback(error, address, family);
+    const list = Array.isArray(address) ? address : [{ address }];
+    if (!list.every((entry: any) => isPublicAddress(entry.address))) {
+      return callback(new Error('Адреса зображення недоступна'));
+    }
+    callback(null, address, family);
+  });
+};
+
+const httpAgent = new http.Agent({ lookup: safeLookup as any });
+const httpsAgent = new https.Agent({ lookup: safeLookup as any });
+
 // Завантаження зображення за чужою адресою: таймаут, ліміт розміру, редиректи
 // перевіряються на кожному кроці. Повертає байти (формат перевіряє sharp).
 export async function downloadRemoteImage(rawUrl: string): Promise<Buffer> {
@@ -41,6 +64,8 @@ export async function downloadRemoteImage(rawUrl: string): Promise<Buffer> {
       maxContentLength: MAX_BYTES,
       maxBodyLength: MAX_BYTES,
       maxRedirects: 0,
+      httpAgent,
+      httpsAgent,
       validateStatus: (status) => status >= 200 && status < 400,
     });
     if (response.status >= 300) {

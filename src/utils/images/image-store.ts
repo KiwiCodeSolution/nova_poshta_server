@@ -79,18 +79,29 @@ export class ImageStore {
       }
     }
 
-    const saved = await Promise.all(
-      [...sources].map((src) =>
-        src.startsWith('data:image/')
-          ? this.saveBase64Image(src)
-          : this.downloadImage(src),
-      ),
-    );
-    // split/join, а не RegExp: адреса може бути багатомегабайтним base64
-    for (const image of saved) {
-      result = result.split(image.originalUrl).join(image.url);
+    // по черзі: кожне зображення — це буфер і sharp-конвеєр, паралельно 20 штук роздули б памʼять
+    const saved: Array<{ src: string; image: SavedImage }> = [];
+    try {
+      for (const src of sources) {
+        const image = src.startsWith('data:image/')
+          ? await this.saveBase64Image(src)
+          : // у HTML-атрибуті `&` записаний як `&amp;`
+            await this.downloadImage(src.replace(/&amp;/g, '&'));
+        saved.push({ src, image });
+      }
+    } catch (error) {
+      // запис не відбудеться — не лишаємо вже збережені файли без посилань
+      await this.remove(saved.map(({ image }) => image.filename));
+      throw error;
     }
-    return { content: result, images: saved.map((image) => image.url) };
+    // split/join, а не RegExp: адреса може бути багатомегабайтним base64
+    for (const { src, image } of saved) {
+      result = result.split(src).join(image.url);
+    }
+    return {
+      content: result,
+      images: saved.map(({ image }) => image.url),
+    };
   }
 
   // Імена файлів цього сховища, на які посилаються тексти (<img src>, превʼю, список images).
