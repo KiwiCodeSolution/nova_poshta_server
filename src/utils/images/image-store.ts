@@ -8,6 +8,9 @@ import { downloadRemoteImage } from './safe-download';
 // Максимум для зображення, що прийшло base64 у тексті (старий шлях)
 const MAX_BASE64_BYTES = 10 * 1024 * 1024;
 
+// Скільки зображень, вставлених у текст base64 чи чужою адресою, обробляємо за один запис
+const MAX_INLINE_IMAGES = 20;
+
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export type SavedImage = { originalUrl: string; filename: string; url: string };
@@ -48,6 +51,46 @@ export class ImageStore {
   async downloadImage(imageUrl: string): Promise<SavedImage> {
     const buffer = await downloadRemoteImage(imageUrl);
     return this.write((await processImage(buffer)).data, imageUrl);
+  }
+
+  // Готує текст до запису: адреси наших картинок робить відносними, а вставлені в текст
+  // base64 (і, якщо дозволено, чужі адреси) зберігає як файли й підміняє в тексті.
+  // Картинки, завантажені з редактора окремо, вже наші й лишаються як є.
+  async prepareContent(
+    content: string,
+    baseUrl: string,
+    { base64Only = false }: { base64Only?: boolean } = {},
+  ): Promise<{ content: string; images: string[] }> {
+    let result = content
+      .split(`${baseUrl}${this.urlPrefix}/`)
+      .join(`${this.urlPrefix}/`);
+
+    const sources = new Set<string>();
+    for (const match of result.matchAll(/<img\s[^>]*?src="([^"]+)"/gi)) {
+      const src = match[1];
+      if (src.startsWith(`${this.urlPrefix}/`)) continue;
+      // у старих текстах бувають адреси на кшталт localhost: під час редагування їх не чіпаємо
+      if (base64Only && !src.startsWith('data:image/')) continue;
+      sources.add(src);
+      if (sources.size > MAX_INLINE_IMAGES) {
+        throw new BadRequestException(
+          `Забагато зображень у тексті (понад ${MAX_INLINE_IMAGES}): додавайте їх через редактор`,
+        );
+      }
+    }
+
+    const saved = await Promise.all(
+      [...sources].map((src) =>
+        src.startsWith('data:image/')
+          ? this.saveBase64Image(src)
+          : this.downloadImage(src),
+      ),
+    );
+    // split/join, а не RegExp: адреса може бути багатомегабайтним base64
+    for (const image of saved) {
+      result = result.split(image.originalUrl).join(image.url);
+    }
+    return { content: result, images: saved.map((image) => image.url) };
   }
 
   // Імена файлів цього сховища, на які посилаються тексти (<img src>, превʼю, список images).

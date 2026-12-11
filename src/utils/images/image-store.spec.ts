@@ -47,6 +47,82 @@ describe('ImageStore', () => {
     );
   });
 
+  describe('підготовка тексту до запису (prepareContent)', () => {
+    const base = 'https://site.test';
+    const png = () =>
+      sharp({
+        create: { width: 8, height: 8, channels: 3, background: '#f00' },
+      })
+        .png()
+        .toBuffer();
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it('адреси наших картинок робить відносними й нічого не зберігає', async () => {
+      const download = jest.spyOn(store, 'downloadImage');
+      const { content, images } = await store.prepareContent(
+        `<img src="${base}/uploads_test/a.webp"><img src="/uploads_test/b.webp">`,
+        base,
+      );
+      expect(content).toBe(
+        '<img src="/uploads_test/a.webp"><img src="/uploads_test/b.webp">',
+      );
+      expect(images).toEqual([]);
+      expect(download).not.toHaveBeenCalled();
+    });
+
+    it('base64 зберігає як файл і підміняє в тексті', async () => {
+      const src = 'data:image/png;base64,' + (await png()).toString('base64');
+      const { content, images } = await store.prepareContent(
+        `<p>x</p><img src="${src}"><img src="${src}">`,
+        base,
+      );
+      expect(images).toHaveLength(1);
+      expect(images[0]).toMatch(/^\/uploads_test\/[0-9a-f-]{36}\.webp$/);
+      expect(content).toBe(
+        `<p>x</p><img src="${images[0]}"><img src="${images[0]}">`,
+      );
+    });
+
+    it('base64Only: чужі, localhost і ../../../ адреси не качає й не чіпає', async () => {
+      const download = jest.spyOn(store, 'downloadImage');
+      const html =
+        '<img src="http://localhost:3000/uploads_gallerey/a.jpg">' +
+        '<img src="../../../uploads/b.jpg"><img src="https://other.test/c.jpg">';
+      const { content, images } = await store.prepareContent(html, base, {
+        base64Only: true,
+      });
+      expect(content).toBe(html);
+      expect(images).toEqual([]);
+      expect(download).not.toHaveBeenCalled();
+    });
+
+    it('без base64Only чужу адресу завантажує', async () => {
+      jest.spyOn(store, 'downloadImage').mockResolvedValue({
+        originalUrl: 'https://other.test/c.jpg',
+        filename: 'c.webp',
+        url: '/uploads_test/c.webp',
+      });
+      const { content } = await store.prepareContent(
+        '<img src="https://other.test/c.jpg">',
+        base,
+      );
+      expect(content).toBe('<img src="/uploads_test/c.webp">');
+    });
+
+    it('понад 20 зображень відхиляє до збереження', async () => {
+      const save = jest.spyOn(store, 'downloadImage');
+      const html = Array.from(
+        { length: 21 },
+        (_, i) => `<img src="https://other.test/${i}.jpg">`,
+      ).join('');
+      await expect(store.prepareContent(html, base)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(save).not.toHaveBeenCalled();
+    });
+  });
+
   describe('прибирання файлів видаленого запису', () => {
     const base = 'https://site.test';
 

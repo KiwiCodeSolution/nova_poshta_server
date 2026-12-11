@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   ConflictException,
   Injectable,
   Logger,
@@ -21,10 +20,8 @@ import { CreateNewsDto } from './dto/createNews.dto';
 import { UpdateNewsDto } from './dto/updateNews.dto';
 import { ImageService } from './image.service';
 import { CardsPage, findCardsPage } from './cards-page';
+import { firstImageSrc } from './news-card';
 import { News } from './schemas/news.schema';
-
-// Скільки зображень, вставлених у текст base64 чи чужою адресою, обробляємо за один запис
-const MAX_INLINE_IMAGES = 20;
 
 @Injectable()
 export class NewsService {
@@ -111,46 +108,16 @@ export class NewsService {
       throw new ConflictException(`Новина з ярликом "${slug}" вже існує`);
     }
 
-    let { content } = createNewsDto;
-    const imageRegex = /<img.*?src="([^"]+)".*?>/g;
     const timeRegex = /<time datetime="([^"]+)">/;
-    let match: any[];
-    const imagePromises = [];
-
-    // Картинки, завантажені з редактора окремо (POST upload-image), вже наші: лишаємо як є.
-    // Обробляємо лише вставлені в текст base64 і чужі адреси (старий шлях), їх кількість обмежена.
-    content = content
-      .split(`${this.configService.baseUrl}/uploads/`)
-      .join('/uploads/');
-
-    while ((match = imageRegex.exec(content)) !== null) {
-      const imageUrl = match[1];
-      if (imageUrl.startsWith('/uploads/')) continue;
-      if (imagePromises.length >= MAX_INLINE_IMAGES) {
-        throw new BadRequestException(
-          `Забагато зображень у тексті (понад ${MAX_INLINE_IMAGES}): додавайте їх через редактор`,
-        );
-      }
-
-      if (imageUrl.startsWith('data:image/')) {
-        imagePromises.push(this.imageService.saveBase64Image(imageUrl));
-      } else {
-        imagePromises.push(this.imageService.downloadImage(imageUrl));
-      }
-    }
-
-    const savedImageObjects = await Promise.all(imagePromises);
-
-    savedImageObjects.forEach((imageObj) => {
-      const escapedUrl = imageObj.originalUrl.replace(
-        /[.*+?^${}()|[\]\\]/g,
-        '\\$&',
-      );
-      content = content.replace(new RegExp(escapedUrl, 'g'), imageObj.url);
-    });
+    // Картинки з редактора вже наші; вставлені base64 і чужі адреси (старий шлях)
+    // зберігаємо як файли, їх кількість обмежена.
+    const { content, images } = await this.imageService.prepareContent(
+      createNewsDto.content,
+      this.configService.baseUrl,
+    );
 
     createNewsDto.content = content;
-    createNewsDto.images = savedImageObjects.map((image) => image.url);
+    createNewsDto.images = images;
     const timeMatch = content.match(timeRegex);
     const datetime = timeMatch ? new Date(timeMatch[1]) : null;
     const previewText = this.extractTextFromParagraphs(content);
@@ -400,13 +367,24 @@ export class NewsService {
   //     return updatedNews;
   // }
   async update(slug: string, updateNewsDto: UpdateNewsDto): Promise<News> {
+    const changes: Record<string, unknown> = { ...updateNewsDto };
+
     if (updateNewsDto.content) {
-      const previewText = this.extractTextFromParagraphs(updateNewsDto.content);
-      updateNewsDto.previewText = previewText;
+      // base64 з редактора стає файлом; старі адреси в тексті не чіпаємо
+      const { content } = await this.imageService.prepareContent(
+        updateNewsDto.content,
+        this.configService.baseUrl,
+        { base64Only: true },
+      );
+      changes.content = content;
+      changes.previewText = this.extractTextFromParagraphs(content);
+      // обкладинка слідує за першою нашою картинкою тексту, як і при створенні
+      const first = firstImageSrc(content);
+      if (first?.startsWith('/uploads/')) changes.previewImg = first;
     }
 
     const updatedNews = await this.newsModel
-      .findOneAndUpdate({ slug }, updateNewsDto, { new: true })
+      .findOneAndUpdate({ slug }, changes, { new: true })
       .exec();
 
     if (!updatedNews) {

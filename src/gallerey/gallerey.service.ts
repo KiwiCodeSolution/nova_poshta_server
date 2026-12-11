@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -14,9 +13,7 @@ import { slugify } from 'transliteration';
 import { ImageService } from './image.service';
 import { ConfigService } from './config';
 import { CardsPage, findCardsPage } from '../news/cards-page';
-
-// Скільки зображень, вставлених у текст base64 чи чужою адресою, обробляємо за один запис
-const MAX_INLINE_IMAGES = 20;
+import { firstImageSrc } from '../news/news-card';
 
 @Injectable()
 export class GallereyService {
@@ -93,47 +90,16 @@ export class GallereyService {
       throw new ConflictException(`Новина з ярликом "${slug}" вже існує`);
     }
 
-    let { content } = createGallereyDto;
-
-    const imageRegex = /<img.*?src="([^"]+)".*?>/g;
     const timeRegex = /<time datetime="([^"]+)">/;
-    let match: any[];
-    const imagePromises = [];
-
-    // Картинки, завантажені з редактора окремо (POST upload-image), вже наші: лишаємо як є.
-    // Обробляємо лише вставлені в текст base64 і чужі адреси (старий шлях), їх кількість обмежена.
-    content = content
-      .split(`${this.configService.baseUrl}/uploads_gallerey/`)
-      .join('/uploads_gallerey/');
-
-    while ((match = imageRegex.exec(content)) !== null) {
-      const imageUrl = match[1];
-      if (imageUrl.startsWith('/uploads_gallerey/')) continue;
-      if (imagePromises.length >= MAX_INLINE_IMAGES) {
-        throw new BadRequestException(
-          `Забагато зображень у тексті (понад ${MAX_INLINE_IMAGES}): додавайте їх через редактор`,
-        );
-      }
-
-      if (imageUrl.startsWith('data:image/')) {
-        imagePromises.push(this.imageService.saveBase64Image(imageUrl));
-      } else {
-        imagePromises.push(this.imageService.downloadImage(imageUrl));
-      }
-    }
-
-    const savedImageObjects = await Promise.all(imagePromises);
-
-    savedImageObjects.forEach((imageObj) => {
-      const escapedUrl = imageObj.originalUrl.replace(
-        /[.*+?^${}()|[\]\\]/g,
-        '\\$&',
-      );
-      content = content.replace(new RegExp(escapedUrl, 'g'), imageObj.url);
-    });
+    // Картинки з редактора вже наші; вставлені base64 і чужі адреси (старий шлях)
+    // зберігаємо як файли, їх кількість обмежена.
+    const { content, images } = await this.imageService.prepareContent(
+      createGallereyDto.content,
+      this.configService.baseUrl,
+    );
 
     createGallereyDto.content = content;
-    createGallereyDto.images = savedImageObjects.map((image) => image.url);
+    createGallereyDto.images = images;
 
     const timeMatch = content.match(timeRegex);
     const datetime = timeMatch ? new Date(timeMatch[1]) : null;
@@ -182,8 +148,24 @@ export class GallereyService {
     slug: string,
     updateGallereyDto: UpdateGallereyDto,
   ): Promise<Gallerey> {
+    const changes: Record<string, unknown> = { ...updateGallereyDto };
+
+    if (updateGallereyDto.content) {
+      // base64 з редактора стає файлом; старі адреси в тексті не чіпаємо
+      const { content } = await this.imageService.prepareContent(
+        updateGallereyDto.content,
+        this.configService.baseUrl,
+        { base64Only: true },
+      );
+      changes.content = content;
+      changes.previewText = this.extractTextFromParagraphs(content);
+      // обкладинка слідує за першою нашою картинкою тексту, як і при створенні
+      const first = firstImageSrc(content);
+      if (first?.startsWith('/uploads_gallerey/')) changes.previewImg = first;
+    }
+
     const updatedGallerey = await this.gallereyModel
-      .findOneAndUpdate({ slug }, updateGallereyDto, { new: true })
+      .findOneAndUpdate({ slug }, changes, { new: true })
       .exec();
     if (!updatedGallerey) throw new NotFoundException('Gallerey not found');
     return updatedGallerey;
