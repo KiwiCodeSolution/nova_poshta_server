@@ -3,6 +3,7 @@ import { MailerService } from './mailer.service';
 import { MembershipRequestDto } from './dto/Membersmembership_request.dto';
 import { ConfigService } from '@nestjs/config';
 import { ContactFormDto } from './dto/contact_form.dto';
+import { escapeHtml } from './escape-html';
 
 @Controller('email')
 export class MailerController {
@@ -16,20 +17,13 @@ export class MailerController {
     const { phone, region } = dto;
 
     const subject = 'З сайту отримано нову заявку на вступ';
-    const text = `Имя: ${region}\nТелефон: ${phone}`;
+    const text = `Регіон: ${region}\nТелефон: ${phone}`;
     const html = `
-      <p>Регіон: ${region}</p>
-      <p>Телефон: ${phone}</p>
+      <p>Регіон: ${escapeHtml(region)}</p>
+      <p>Телефон: ${escapeHtml(phone)}</p>
     `;
     const emailRecipients = this.configService.get<string>('MEMBERSHIP_EMAILS');
-    return this.mailerService.sendMail(
-      // 'taar12sh@gmail.com',
-      // 'E.a.poduzova@gmail.com',
-      emailRecipients,
-      subject,
-      text,
-      html,
-    );
+    return this.mailerService.sendMail(emailRecipients, subject, text, html);
   }
 
   @Post('contact')
@@ -41,13 +35,13 @@ export class MailerController {
       return;
     }
 
-    const subject = `Нове повідомлення з форми зворотного зв'язку від ${name}`;
+    const subject = `Нове повідомлення з форми зворотного зв'язку від ${name.replace(/\s+/g, ' ')}`;
     const text = `Ім'я: ${name}\nEmail: ${email}\nПовідомлення: ${message}`;
     const html = `
     <h3>Нове повідомлення з форми зворотного зв'язку</h3>
-    <p><strong>Ім'я:</strong> ${name}</p>
-    <p><strong>Email:</strong> ${email}</p>
-    <p><strong>Повідомлення:</strong> ${message}</p>
+    <p><strong>Ім'я:</strong> ${escapeHtml(name)}</p>
+    <p><strong>Email:</strong> ${escapeHtml(email)}</p>
+    <p style="white-space: pre-wrap;"><strong>Повідомлення:</strong> ${escapeHtml(message)}</p>
   `;
 
     const recipient = this.configService.get<string>('MEMBERSHIP_EMAILS');
