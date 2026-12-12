@@ -138,7 +138,17 @@ export class GallereyService {
     );
   }
 
+  // Публічно віддаємо лише опубліковане; чернетки й архів — через findPreview (адмін).
   async findBySlug(slug: string): Promise<Gallerey> {
+    const gallerey = await this.gallereyModel
+      .findOne({ slug, status: 'published' })
+      .exec();
+    if (!gallerey) throw new NotFoundException('Gallerey not found');
+    return this.addBaseUrlToImages(gallerey);
+  }
+
+  // Для перегляду з адмінки: будь-який статус. Лише за AuthGuard.
+  async findPreview(slug: string): Promise<Gallerey> {
     const gallerey = await this.gallereyModel.findOne({ slug }).exec();
     if (!gallerey) throw new NotFoundException('Gallerey not found');
     return this.addBaseUrlToImages(gallerey);
@@ -201,7 +211,11 @@ export class GallereyService {
 
   async incrementViews(slug: string): Promise<void> {
     const result = await this.gallereyModel
-      .findOneAndUpdate({ slug }, { $inc: { views: 1 } }, { new: true })
+      .findOneAndUpdate(
+        { slug, status: 'published' },
+        { $inc: { views: 1 } },
+        { new: true },
+      )
       .exec();
 
     if (!result) {

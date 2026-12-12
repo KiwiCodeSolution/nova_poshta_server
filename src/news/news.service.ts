@@ -23,6 +23,12 @@ import { CardsPage, findCardsPage } from './cards-page';
 import { firstImageSrc } from './news-card';
 import { News } from './schemas/news.schema';
 
+// Верхня межа результатів одного пошуку з кожної колекції
+const SEARCH_LIMIT = 100;
+// Один sitemap — до 50 000 адрес (ліміт протоколу)
+const SITEMAP_LIMIT = 50000;
+const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 @Injectable()
 export class NewsService {
   private readonly logger = new Logger(NewsService.name);
@@ -245,18 +251,22 @@ export class NewsService {
   }
 
   async searchNews(searchParams: any): Promise<any[]> {
-    const { query, date, topic } = searchParams;
+    // Тіло запиту — довільний JSON: беремо лише рядки (інакше { $ne: … } потрапить
+    // у фільтр) і екрануємо regex.
+    const asText = (v: unknown, max: number): string =>
+      typeof v === 'string' ? v.slice(0, max) : '';
+    const query = asText(searchParams?.query, 100).trim();
+    const date = asText(searchParams?.date, 40);
+    const topic = asText(searchParams?.topic, 100);
+    const rx = { $regex: escapeRegex(query), $options: 'i' };
     const logger = new Logger('NewsService');
-    const newsFilters: any = {};
-    const ppoFilters: any = {};
-    const galleryFilters: any = {};
+    // лише опубліковане: чернетки й архів у пошук не потрапляють
+    const newsFilters: any = { status: 'published' };
+    const ppoFilters: any = { is_active: { $ne: false } };
+    const galleryFilters: any = { status: 'published' };
 
     if (query) {
-      newsFilters.$or = [
-        { title: { $regex: query, $options: 'i' } },
-        { content: { $regex: query, $options: 'i' } },
-        { sections: { $regex: query, $options: 'i' } },
-      ];
+      newsFilters.$or = [{ title: rx }, { content: rx }, { sections: rx }];
     }
     if (date) {
       const startDate = new Date(date);
@@ -270,26 +280,26 @@ export class NewsService {
 
     if (query) {
       ppoFilters.$or = [
-        { region: { $regex: query.trim(), $options: 'i' } },
-        { region_name: { $regex: query.trim(), $options: 'i' } },
-        { director: { $regex: query.trim(), $options: 'i' } },
-        { position: { $regex: query.trim(), $options: 'i' } },
-        { email: { $regex: query.trim(), $options: 'i' } },
-        { phone: { $regex: query.trim(), $options: 'i' } },
-        { admission_address: { $regex: query.trim(), $options: 'i' } },
-        { application_address: { $regex: query.trim(), $options: 'i' } },
-        { link_news: { $regex: query.trim(), $options: 'i' } },
-        { link: { $regex: query.trim(), $options: 'i' } },
-        { committee: { $regex: query.trim(), $options: 'i' } },
+        { region: rx },
+        { region_name: rx },
+        { director: rx },
+        { position: rx },
+        { email: rx },
+        { phone: rx },
+        { admission_address: rx },
+        { application_address: rx },
+        { link_news: rx },
+        { link: rx },
+        { committee: rx },
       ];
     }
 
     if (query) {
       galleryFilters.$or = [
-        { title: { $regex: query, $options: 'i' } },
-        { content: { $regex: query, $options: 'i' } },
-        { sections: { $regex: query, $options: 'i' } },
-        { author: { $regex: query, $options: 'i' } },
+        { title: rx },
+        { content: rx },
+        { sections: rx },
+        { author: rx },
       ];
     }
     if (date) {
@@ -305,9 +315,9 @@ export class NewsService {
     try {
       // Поиск в коллекциях
       const [newsResults, ppoResults, galleryResults] = await Promise.all([
-        this.newsModel.find(newsFilters).exec(),
-        this.ppoModel.find(ppoFilters).exec(),
-        this.galleryModel.find(galleryFilters).exec(),
+        this.newsModel.find(newsFilters).limit(SEARCH_LIMIT).exec(),
+        this.ppoModel.find(ppoFilters).limit(SEARCH_LIMIT).exec(),
+        this.galleryModel.find(galleryFilters).limit(SEARCH_LIMIT).exec(),
       ]);
 
       logger.log(`Found News results: ${newsResults.length}`);
@@ -350,10 +360,21 @@ export class NewsService {
       .find({ status: 'published' })
       .select('slug publishDate -_id')
       .sort({ publishDate: -1 })
+      .limit(SITEMAP_LIMIT)
       .lean();
   }
 
+  // Публічно віддаємо лише опубліковане; чернетки й архів — через findPreview (адмін).
   async findBySlug(slug: string): Promise<News> {
+    const news = await this.newsModel
+      .findOne({ slug, status: 'published' })
+      .exec();
+    if (!news) throw new NotFoundException('News not found');
+    return this.addBaseUrlToImages(news);
+  }
+
+  // Для перегляду з адмінки: будь-який статус. Лише за AuthGuard.
+  async findPreview(slug: string): Promise<News> {
     const news = await this.newsModel.findOne({ slug }).exec();
     if (!news) throw new NotFoundException('News not found');
     return this.addBaseUrlToImages(news);
@@ -426,7 +447,11 @@ export class NewsService {
 
   async incrementViews(slug: string): Promise<void> {
     const result = await this.newsModel
-      .findOneAndUpdate({ slug }, { $inc: { views: 1 } }, { new: true })
+      .findOneAndUpdate(
+        { slug, status: 'published' },
+        { $inc: { views: 1 } },
+        { new: true },
+      )
       .exec();
 
     if (!result) {

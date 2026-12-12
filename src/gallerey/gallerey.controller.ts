@@ -44,9 +44,25 @@ export class GallereyController {
     return this.gallereyService.uploadImage(file.buffer);
   }
 
+  // Адмінка: сторінка редагування бачить будь-який статус
   @Get('id/:id')
+  @UseGuards(AuthGuard)
   async findById(@Param('id') id: string) {
     return this.gallereyService.findById(id);
+  }
+
+  // Адмінка: повний список усіх статусів (публічний список — GET /gallerey?page=…)
+  @Get('admin/list')
+  @UseGuards(AuthGuard)
+  findAllForAdmin() {
+    return this.gallereyService.findAll();
+  }
+
+  // Адмінка: перегляд чернетки/архіву за slug, без лічильника переглядів
+  @Get('preview/:slug')
+  @UseGuards(AuthGuard)
+  findPreview(@Param('slug') slug: string) {
+    return this.gallereyService.findPreview(slug);
   }
 
   @Post()
@@ -55,8 +71,8 @@ export class GallereyController {
     return this.gallereyService.create(createGallereyDto);
   }
 
-  // Без параметрів — стара повна відповідь (адмінка). З page/limit/section —
-  // лише опубліковані, одна сторінка карток без повного тексту.
+  // Лише опубліковані, одна сторінка карток без повного тексту. Без параметрів —
+  // перша сторінка (повного списку з чернетками публічно немає: див. admin/list).
   @Get()
   findAll(
     @Query(
@@ -69,9 +85,6 @@ export class GallereyController {
     query: ListNewsDto,
   ) {
     const { page, limit, section } = query;
-    if (page === undefined && limit === undefined && section === undefined) {
-      return this.gallereyService.findAll();
-    }
     return this.gallereyService.findPage(page, limit, section);
   }
 
