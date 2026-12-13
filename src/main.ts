@@ -8,6 +8,10 @@ import { AppModule } from './app.module';
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
+  // За nginx: клієнтський IP беремо з X-Forwarded-For (один проксі). Від нього залежить
+  // ліміт запитів. [DevOps: nginx має передавати X-Forwarded-For]
+  app.set('trust proxy', 1);
+
   app.enableCors({
     origin: 'http://localhost:3000',
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',

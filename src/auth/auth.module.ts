@@ -1,3 +1,4 @@
+import { ProtectionModule } from 'src/protection/protection.module';
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
@@ -7,6 +8,7 @@ import { AuthService } from './auth.service';
 
 @Module({
   imports: [
+    ProtectionModule,
     // Секрет лише з env: без JWT_SECRET застосунок не стартує (getOrThrow)
     JwtModule.registerAsync({
       global: true,

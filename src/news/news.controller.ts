@@ -15,7 +15,10 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
+import { Throttle } from '@nestjs/throttler';
 import { AuthGuard } from 'src/auth/auth.guard';
+import { FormThrottlerGuard } from '../protection/form-throttler.guard';
+import { LIMITS } from '../protection/limits';
 import { NewsService } from './news.service';
 import { CreateNewsDto } from './dto/createNews.dto';
 import { UpdateNewsDto } from './dto/updateNews.dto';
@@ -66,6 +69,8 @@ export class NewsController {
   }
 
   @Post('search')
+  @UseGuards(FormThrottlerGuard)
+  @Throttle({ default: LIMITS.search })
   searchNews(@Body() searchParams: any) {
     return this.newsService.searchNews(searchParams);
   }

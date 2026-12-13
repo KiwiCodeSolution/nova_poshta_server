@@ -1,3 +1,4 @@
+import { ProtectionModule } from 'src/protection/protection.module';
 import { MailerModule } from '@nestjs-modules/mailer';
 import { Module } from '@nestjs/common';
 import { SubscriptionController } from './subscriptions.controller';
@@ -9,6 +10,7 @@ import { MailModule } from 'src/mailer/mailer.module';
 
 @Module({
   imports: [
+    ProtectionModule,
     MongooseModule.forFeature([
       { name: 'Subscription', schema: SubscriptionSchema },
     ]),

@@ -1,3 +1,4 @@
+import { ProtectionModule } from 'src/protection/protection.module';
 import { Module } from '@nestjs/common';
 import { NewsController } from './news.controller';
 import { NewsService } from './news.service';
@@ -15,6 +16,7 @@ import { MailModule } from 'src/mailer/mailer.module';
 
 @Module({
   imports: [
+    ProtectionModule,
     MongooseModule.forFeature([{ name: News.name, schema: NewsSchema }]),
     PpoModule,
     GallereyModule,
