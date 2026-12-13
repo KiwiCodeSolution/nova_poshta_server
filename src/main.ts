@@ -18,8 +18,9 @@ async function bootstrap() {
   app.useGlobalPipes(
     new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }),
   );
-  app.use(bodyParser.json({ limit: '100mb' }));
-  app.use(bodyParser.urlencoded({ limit: '100mb', extended: true }));
+  // Картинки з редактора йдуть окремим multipart-запитом; у JSON лишається лише старий base64-шлях
+  app.use(bodyParser.json({ limit: '40mb' }));
+  app.use(bodyParser.urlencoded({ limit: '40mb', extended: true }));
   app.useLogger(new Logger());
   app.useStaticAssets(join(__dirname, '..', 'ppo_images'));
   await app.listen(5000);

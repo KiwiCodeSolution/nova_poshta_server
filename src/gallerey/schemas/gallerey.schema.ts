@@ -48,3 +48,5 @@ export class Gallerey extends Document {
 export const GallereySchema = SchemaFactory.createForClass(Gallerey);
 
 GallereySchema.index({ title: 'text', content: 'text', sections: 'text' });
+// Публічний список: опубліковані від нових до старих
+GallereySchema.index({ status: 1, publishDate: -1, _id: -1 });
