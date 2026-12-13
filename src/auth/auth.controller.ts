@@ -9,7 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { FormThrottlerGuard } from '../protection/form-throttler.guard';
+import { LoginThrottlerGuard } from '../protection/login-throttler.guard';
 import { LIMITS } from '../protection/limits';
 import { AuthService } from './auth.service';
 import { SignInDto } from './dto/signin.dto';
@@ -21,7 +21,7 @@ export class AuthController {
 
   @HttpCode(HttpStatus.OK)
   @Post('login')
-  @UseGuards(FormThrottlerGuard)
+  @UseGuards(LoginThrottlerGuard)
   @Throttle({ default: LIMITS.login })
   signIn(@Body() signInDto: SignInDto) {
     return this.authService.signIn(signInDto.username, signInDto.password);
