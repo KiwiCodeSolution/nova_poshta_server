@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { FormThrottlerGuard } from './form-throttler.guard';
+import { LoginThrottlerGuard } from './login-throttler.guard';
 import { TurnstileGuard } from './turnstile.guard';
 import { TurnstileService } from './turnstile.service';
 
@@ -12,12 +13,18 @@ import { TurnstileService } from './turnstile.service';
     ConfigModule,
     ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 100 }]),
   ],
-  providers: [TurnstileService, TurnstileGuard, FormThrottlerGuard],
+  providers: [
+    TurnstileService,
+    TurnstileGuard,
+    FormThrottlerGuard,
+    LoginThrottlerGuard,
+  ],
   exports: [
     ThrottlerModule,
     TurnstileService,
     TurnstileGuard,
     FormThrottlerGuard,
+    LoginThrottlerGuard,
   ],
 })
 export class ProtectionModule {}
