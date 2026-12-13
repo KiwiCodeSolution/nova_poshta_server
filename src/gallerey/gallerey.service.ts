@@ -43,7 +43,9 @@ export class GallereyService {
     if (!gallerey) {
       throw new NotFoundException(`Новина з ID ${id} не знайдена`);
     }
-    return gallerey;
+    // як і на сайті: адреси картинок абсолютні, інакше редактор (інший хост) їх не покаже;
+    // при збереженні prepareContent знову робить їх відносними
+    return this.addBaseUrlToImages(gallerey);
   }
 
   private addBaseUrlToImages(gallerey: Gallerey): Gallerey {

@@ -65,7 +65,9 @@ export class NewsService {
     if (!news) {
       throw new NotFoundException(`Новина з ID ${id} не знайдена`);
     }
-    return news;
+    // як і на сайті: адреси картинок абсолютні, інакше редактор (інший хост) їх не покаже;
+    // при збереженні prepareContent знову робить їх відносними
+    return this.addBaseUrlToImages(news);
   }
 
   private addBaseUrlToImages(news: News): News {

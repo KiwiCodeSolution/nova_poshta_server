@@ -128,3 +128,38 @@ describe('GallereyService: видимість', () => {
     expect(model.findOne).toHaveBeenLastCalledWith({ slug: 's' });
   });
 });
+
+describe('findById для редактора', () => {
+  it('новина: відносні адреси картинок стають абсолютними', async () => {
+    const doc = { content: '<img src="/uploads/a.webp">', images: [] };
+    const model: any = { findById: jest.fn(() => exec(doc)) };
+    const service = new NewsService(
+      model,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      { baseUrl: 'https://api.test' } as any,
+      {} as any,
+    );
+    const res = await service.findById('id1');
+    expect(res.content).toBe('<img src="https://api.test/uploads/a.webp">');
+  });
+
+  it('фотозвіт: так само', async () => {
+    const doc = { content: '<img src="/uploads_gallerey/a.webp">', images: [] };
+    const model: any = { findById: jest.fn(() => exec(doc)) };
+    const service = new GallereyService(
+      model,
+      {} as any,
+      {} as any,
+      { baseUrl: 'https://api.test' } as any,
+    );
+    const res = await service.findById('id1');
+    expect(res.content).toBe(
+      '<img src="https://api.test/uploads_gallerey/a.webp">',
+    );
+  });
+});
