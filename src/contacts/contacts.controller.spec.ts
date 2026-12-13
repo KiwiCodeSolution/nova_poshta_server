@@ -1,18 +1,10 @@
-import { Test, TestingModule } from '@nestjs/testing';
 import { ContactsController } from './contacts.controller';
 
 describe('ContactsController', () => {
-  let controller: ContactsController;
+  const service = { createContact: jest.fn(), getAllContacts: jest.fn() };
+  const controller = new ContactsController(service as any);
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      controllers: [ContactsController],
-    }).compile();
-
-    controller = module.get<ContactsController>(ContactsController);
-  });
-
-  it('should be defined', () => {
+  it('створюється', () => {
     expect(controller).toBeDefined();
   });
 });

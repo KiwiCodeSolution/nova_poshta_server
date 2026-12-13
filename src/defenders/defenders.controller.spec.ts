@@ -1,20 +1,9 @@
-import { Test, TestingModule } from '@nestjs/testing';
 import { DefendersController } from './defenders.controller';
-import { DefendersService } from './defenders.service';
 
 describe('DefendersController', () => {
-  let controller: DefendersController;
+  const controller = new DefendersController({} as any);
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      controllers: [DefendersController],
-      providers: [DefendersService],
-    }).compile();
-
-    controller = module.get<DefendersController>(DefendersController);
-  });
-
-  it('should be defined', () => {
+  it('створюється', () => {
     expect(controller).toBeDefined();
   });
 });

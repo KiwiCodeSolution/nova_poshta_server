@@ -8,6 +8,10 @@ import { AppModule } from './app.module';
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
+  // За nginx: клієнтський IP беремо з X-Forwarded-For (один проксі). Від нього залежить
+  // ліміт запитів. [DevOps: nginx має передавати X-Forwarded-For]
+  app.set('trust proxy', 1);
+
   app.enableCors({
     origin: 'http://localhost:3000',
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
@@ -18,8 +22,9 @@ async function bootstrap() {
   app.useGlobalPipes(
     new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }),
   );
-  app.use(bodyParser.json({ limit: '100mb' }));
-  app.use(bodyParser.urlencoded({ limit: '100mb', extended: true }));
+  // Картинки з редактора йдуть окремим multipart-запитом; у JSON лишається лише старий base64-шлях
+  app.use(bodyParser.json({ limit: '40mb' }));
+  app.use(bodyParser.urlencoded({ limit: '40mb', extended: true }));
   app.useLogger(new Logger());
   app.useStaticAssets(join(__dirname, '..', 'ppo_images'));
   await app.listen(5000);

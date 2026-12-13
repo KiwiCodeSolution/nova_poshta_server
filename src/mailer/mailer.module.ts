@@ -2,7 +2,6 @@ import { Module } from '@nestjs/common';
 import { MailerModule } from '@nestjs-modules/mailer';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MailerService } from './mailer.service';
-import { UserModule } from 'src/users/users.module';
 
 @Module({
   imports: [
@@ -25,7 +24,6 @@ import { UserModule } from 'src/users/users.module';
       }),
     }),
     ConfigModule.forRoot(),
-    UserModule,
   ],
   providers: [MailerService],
   exports: [MailerService],

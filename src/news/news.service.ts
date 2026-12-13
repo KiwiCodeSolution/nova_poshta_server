@@ -10,17 +10,29 @@ import { Ppo } from 'src/ppo/schemas/ppo.schema';
 import { LoggerService } from 'src/utils/logging/logger.service';
 import { slugify } from 'transliteration';
 import { Gallerey } from '../gallerey/schemas/gallerey.schema';
+import { escapeHtml } from '../mailer/escape-html';
 import { MailerService } from '../mailer/mailer.service';
 import { PpoService } from '../ppo/ppo.service';
 import { Subscription } from '../subscriptions/schemas/subscription.schema';
+import { subscriptionLink } from '../subscriptions/subscription-links';
 import { ConfigService } from './config';
 import { CreateNewsDto } from './dto/createNews.dto';
 import { UpdateNewsDto } from './dto/updateNews.dto';
 import { ImageService } from './image.service';
+import { CardsPage, findCardsPage } from './cards-page';
+import { firstImageSrc } from './news-card';
 import { News } from './schemas/news.schema';
+
+// Верхня межа результатів одного пошуку з кожної колекції
+const SEARCH_LIMIT = 100;
+// Один sitemap — до 50 000 адрес (ліміт протоколу)
+const SITEMAP_LIMIT = 50000;
+const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 @Injectable()
 export class NewsService {
+  private readonly logger = new Logger(NewsService.name);
+
   constructor(
     @InjectModel(News.name) private newsModel: Model<News>,
     @InjectModel(Ppo.name) private ppoModel: Model<Ppo>,
@@ -33,11 +45,15 @@ export class NewsService {
     private readonly configService: ConfigService,
     private readonly ppoService: PpoService,
   ) {}
-  async uploadPreviewImage(previewImage: string, title: string) {
-    const previewImageObj = await this.imageService.savePreviewImage(
-      previewImage,
-      title,
-    );
+  // Зображення з редактора: файл → WebP → адреса для вставки в текст (формат відповіді TinyMCE)
+  async uploadImage(file: Buffer): Promise<{ location: string }> {
+    const saved = await this.imageService.saveUpload(file);
+    return { location: `${this.configService.baseUrl}${saved.url}` };
+  }
+
+  async uploadPreviewImage(previewImage: string) {
+    const previewImageObj =
+      await this.imageService.savePreviewImage(previewImage);
     return {
       message: 'Зображення попереднього перегляду успішно завантажено',
       url: previewImageObj.url,
@@ -45,13 +61,13 @@ export class NewsService {
   }
 
   async findById(id: string): Promise<News> {
-    const news2 = await this.newsModel.find().exec();
-    console.log(news2);
     const news = await this.newsModel.findById(id).exec();
     if (!news) {
       throw new NotFoundException(`Новина з ID ${id} не знайдена`);
     }
-    return news;
+    // як і на сайті: адреси картинок абсолютні, інакше редактор (інший хост) їх не покаже;
+    // при збереженні prepareContent знову робить їх відносними
+    return this.addBaseUrlToImages(news);
   }
 
   private addBaseUrlToImages(news: News): News {
@@ -100,38 +116,16 @@ export class NewsService {
       throw new ConflictException(`Новина з ярликом "${slug}" вже існує`);
     }
 
-    let { content } = createNewsDto;
-    const imageRegex = /<img.*?src="([^"]+)".*?>/g;
     const timeRegex = /<time datetime="([^"]+)">/;
-    let match: any[];
-    const imagePromises = [];
-
-    while ((match = imageRegex.exec(content)) !== null) {
-      const imageUrl = match[1];
-
-      if (imageUrl.startsWith('data:image/')) {
-        imagePromises.push(
-          this.imageService.saveBase64Image(imageUrl, createNewsDto.title),
-        );
-      } else {
-        imagePromises.push(
-          this.imageService.downloadImage(imageUrl, createNewsDto.title),
-        );
-      }
-    }
-
-    const savedImageObjects = await Promise.all(imagePromises);
-
-    savedImageObjects.forEach((imageObj) => {
-      const escapedUrl = imageObj.originalUrl.replace(
-        /[.*+?^${}()|[\]\\]/g,
-        '\\$&',
-      );
-      content = content.replace(new RegExp(escapedUrl, 'g'), imageObj.url);
-    });
+    // Картинки з редактора вже наші; вставлені base64 і чужі адреси (старий шлях)
+    // зберігаємо як файли, їх кількість обмежена.
+    const { content, images } = await this.imageService.prepareContent(
+      createNewsDto.content,
+      this.configService.baseUrl,
+    );
 
     createNewsDto.content = content;
-    createNewsDto.images = savedImageObjects.map((image) => image.url);
+    createNewsDto.images = images;
     const timeMatch = content.match(timeRegex);
     const datetime = timeMatch ? new Date(timeMatch[1]) : null;
     const previewText = this.extractTextFromParagraphs(content);
@@ -151,23 +145,59 @@ export class NewsService {
 
     const savedNews = await news.save();
 
-    await this.sendNewsToSubscribers(savedNews);
+    this.queueNewsletter(savedNews);
 
     return savedNews;
   }
 
-  private async sendNewsToSubscribers(news: News): Promise<void> {
-    const subscribers = await this.subscriptionModel.find({ subscribed: true });
+  // У фоні: адмінка не чекає, поки відправляться всі листи
+  private queueNewsletter(news: News): void {
+    if (news.status !== 'published') return;
+    this.sendNewsletterOnce(news).catch((error) =>
+      this.logger.error(`Помилка розсилки новини: ${error.message}`),
+    );
+  }
+
+  private async sendNewsletterOnce(news: News): Promise<void> {
+    // атомарна позначка: лист про новину йде лише раз
+    const { modifiedCount } = await this.newsModel.updateOne(
+      { _id: news._id, newsletterSentAt: { $type: 'null' } },
+      { newsletterSentAt: new Date() },
+    );
+    if (!modifiedCount) return;
+
+    const subscribers = await this.subscriptionModel
+      .find({ subscribed: true })
+      .select('email')
+      .lean();
     const newsLink = `https://profspilka.org/uk/novyny/${news.slug}`;
 
-    const emailPromises = subscribers.map((subscriber) => {
-      const unsubscribeLink = `https://profspilka.org/uk/subscription/unsubscribe?email=${subscriber.email}`;
+    let failed = 0;
+    // по черзі, а не всі разом — щоб не впертися в ліміти поштового сервера
+    for (const { email } of subscribers) {
+      try {
+        await this.sendNewsLetterTo(email, news.title, newsLink);
+      } catch {
+        failed++;
+      }
+    }
+    this.logger.log(
+      `Розсилка новини: листів ${subscribers.length}, не надіслано ${failed}`,
+    );
+  }
 
-      return this.mailerService.sendMail(
-        subscriber.email,
-        `Нова публікація: ${news.title}`,
-        `Деталі публікації доступні за посиланням: ${newsLink}`,
-        `
+  private async sendNewsLetterTo(
+    email: string,
+    title: string,
+    newsLink: string,
+  ): Promise<void> {
+    const unsubscribeLink = escapeHtml(subscriptionLink('unsubscribe', email));
+
+    return this.mailerService.sendMail(
+      email,
+      `Нова публікація: ${title}`,
+      `Деталі публікації доступні за посиланням: ${newsLink}`,
+      `
       <div style="max-width: 600px; margin: 0 auto; padding: 24px; background: #ffffff; border-radius: 12px; border: 1px solid #e5e7eb; font-family: 'Segoe UI', Arial, sans-serif; color: #111827;">
 
         <div style="text-align:center; margin-bottom: 24px;">
@@ -179,7 +209,7 @@ export class NewsService {
         </p>
 
         <div style="background: #f9fafb; padding: 16px 20px; border-radius: 10px; border-left: 4px solid #ED1C24; margin: 20px 0;">
-          <h2 style="font-size: 20px; margin: 0; font-weight: 600;">${news.title}</h2>
+          <h2 style="font-size: 20px; margin: 0; font-weight: 600;">${escapeHtml(title)}</h2>
         </div>
 
         <p style="font-size: 16px; line-height: 1.5;">
@@ -219,30 +249,26 @@ export class NewsService {
 
       </div>
       `,
-      );
-    });
-
-    try {
-      await Promise.all(emailPromises);
-      console.log('Розсилка новин успішно виконана');
-    } catch (error) {
-      console.error('Помилка під час розсилки новин:', error);
-    }
+    );
   }
 
   async searchNews(searchParams: any): Promise<any[]> {
-    const { query, date, topic } = searchParams;
+    // Тіло запиту — довільний JSON: беремо лише рядки (інакше { $ne: … } потрапить
+    // у фільтр) і екрануємо regex.
+    const asText = (v: unknown, max: number): string =>
+      typeof v === 'string' ? v.slice(0, max) : '';
+    const query = asText(searchParams?.query, 100).trim();
+    const date = asText(searchParams?.date, 40);
+    const topic = asText(searchParams?.topic, 100);
+    const rx = { $regex: escapeRegex(query), $options: 'i' };
     const logger = new Logger('NewsService');
-    const newsFilters: any = {};
-    const ppoFilters: any = {};
-    const galleryFilters: any = {};
+    // лише опубліковане: чернетки й архів у пошук не потрапляють
+    const newsFilters: any = { status: 'published' };
+    const ppoFilters: any = { is_active: { $ne: false } };
+    const galleryFilters: any = { status: 'published' };
 
     if (query) {
-      newsFilters.$or = [
-        { title: { $regex: query, $options: 'i' } },
-        { content: { $regex: query, $options: 'i' } },
-        { sections: { $regex: query, $options: 'i' } },
-      ];
+      newsFilters.$or = [{ title: rx }, { content: rx }, { sections: rx }];
     }
     if (date) {
       const startDate = new Date(date);
@@ -256,26 +282,26 @@ export class NewsService {
 
     if (query) {
       ppoFilters.$or = [
-        { region: { $regex: query.trim(), $options: 'i' } },
-        { region_name: { $regex: query.trim(), $options: 'i' } },
-        { director: { $regex: query.trim(), $options: 'i' } },
-        { position: { $regex: query.trim(), $options: 'i' } },
-        { email: { $regex: query.trim(), $options: 'i' } },
-        { phone: { $regex: query.trim(), $options: 'i' } },
-        { admission_address: { $regex: query.trim(), $options: 'i' } },
-        { application_address: { $regex: query.trim(), $options: 'i' } },
-        { link_news: { $regex: query.trim(), $options: 'i' } },
-        { link: { $regex: query.trim(), $options: 'i' } },
-        { committee: { $regex: query.trim(), $options: 'i' } },
+        { region: rx },
+        { region_name: rx },
+        { director: rx },
+        { position: rx },
+        { email: rx },
+        { phone: rx },
+        { admission_address: rx },
+        { application_address: rx },
+        { link_news: rx },
+        { link: rx },
+        { committee: rx },
       ];
     }
 
     if (query) {
       galleryFilters.$or = [
-        { title: { $regex: query, $options: 'i' } },
-        { content: { $regex: query, $options: 'i' } },
-        { sections: { $regex: query, $options: 'i' } },
-        { author: { $regex: query, $options: 'i' } },
+        { title: rx },
+        { content: rx },
+        { sections: rx },
+        { author: rx },
       ];
     }
     if (date) {
@@ -291,9 +317,9 @@ export class NewsService {
     try {
       // Поиск в коллекциях
       const [newsResults, ppoResults, galleryResults] = await Promise.all([
-        this.newsModel.find(newsFilters).exec(),
-        this.ppoModel.find(ppoFilters).exec(),
-        this.galleryModel.find(galleryFilters).exec(),
+        this.newsModel.find(newsFilters).limit(SEARCH_LIMIT).exec(),
+        this.ppoModel.find(ppoFilters).limit(SEARCH_LIMIT).exec(),
+        this.galleryModel.find(galleryFilters).limit(SEARCH_LIMIT).exec(),
       ]);
 
       logger.log(`Found News results: ${newsResults.length}`);
@@ -319,7 +345,38 @@ export class NewsService {
     return newsArray.map((news) => this.addBaseUrlToImages(news));
   }
 
+  // Опубліковані новини, одна сторінка, лише поля картки (без повного тексту).
+  findPage(page = 1, limit = 9, section?: string): Promise<CardsPage> {
+    return findCardsPage(
+      this.newsModel,
+      this.configService.baseUrl,
+      page,
+      limit,
+      section,
+    );
+  }
+
+  // Для sitemap: адреса й дата всіх опублікованих новин.
+  async findSitemap(): Promise<{ slug: string; publishDate: Date | null }[]> {
+    return this.newsModel
+      .find({ status: 'published' })
+      .select('slug publishDate -_id')
+      .sort({ publishDate: -1 })
+      .limit(SITEMAP_LIMIT)
+      .lean();
+  }
+
+  // Публічно віддаємо лише опубліковане; чернетки й архів — через findPreview (адмін).
   async findBySlug(slug: string): Promise<News> {
+    const news = await this.newsModel
+      .findOne({ slug, status: 'published' })
+      .exec();
+    if (!news) throw new NotFoundException('News not found');
+    return this.addBaseUrlToImages(news);
+  }
+
+  // Для перегляду з адмінки: будь-який статус. Лише за AuthGuard.
+  async findPreview(slug: string): Promise<News> {
     const news = await this.newsModel.findOne({ slug }).exec();
     if (!news) throw new NotFoundException('News not found');
     return this.addBaseUrlToImages(news);
@@ -333,18 +390,31 @@ export class NewsService {
   //     return updatedNews;
   // }
   async update(slug: string, updateNewsDto: UpdateNewsDto): Promise<News> {
+    const changes: Record<string, unknown> = { ...updateNewsDto };
+
     if (updateNewsDto.content) {
-      const previewText = this.extractTextFromParagraphs(updateNewsDto.content);
-      updateNewsDto.previewText = previewText;
+      // base64 з редактора стає файлом; старі адреси в тексті не чіпаємо
+      const { content } = await this.imageService.prepareContent(
+        updateNewsDto.content,
+        this.configService.baseUrl,
+        { base64Only: true },
+      );
+      changes.content = content;
+      changes.previewText = this.extractTextFromParagraphs(content);
+      // обкладинка слідує за першою нашою картинкою тексту, як і при створенні
+      const first = firstImageSrc(content);
+      if (first?.startsWith('/uploads/')) changes.previewImg = first;
     }
 
     const updatedNews = await this.newsModel
-      .findOneAndUpdate({ slug }, updateNewsDto, { new: true })
+      .findOneAndUpdate({ slug }, changes, { new: true })
       .exec();
 
     if (!updatedNews) {
       throw new NotFoundException('News not found');
     }
+
+    this.queueNewsletter(updatedNews);
 
     return updatedNews;
   }
@@ -354,6 +424,18 @@ export class NewsService {
     if (news) {
       await this.loggerService.logDeletion(news.title, userId);
       console.log('Новина успішно видалена та залогована.');
+      await this.imageService.removeUnused(
+        this.configService.baseUrl,
+        news,
+        async (pattern) =>
+          !!(await this.newsModel.exists({
+            $or: [
+              { content: pattern },
+              { previewImg: pattern },
+              { images: pattern },
+            ],
+          })),
+      );
     } else {
       throw new NotFoundException('News not found');
     }
@@ -367,7 +449,11 @@ export class NewsService {
 
   async incrementViews(slug: string): Promise<void> {
     const result = await this.newsModel
-      .findOneAndUpdate({ slug }, { $inc: { views: 1 } }, { new: true })
+      .findOneAndUpdate(
+        { slug, status: 'published' },
+        { $inc: { views: 1 } },
+        { new: true },
+      )
       .exec();
 
     if (!result) {
