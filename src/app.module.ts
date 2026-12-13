@@ -1,3 +1,4 @@
+import { ProtectionModule } from 'src/protection/protection.module';
 import { MailerModule } from '@nestjs-modules/mailer';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
@@ -22,6 +23,7 @@ import { DefendersModule } from './defenders/defenders.module';
 
 @Module({
   imports: [
+    ProtectionModule,
     ConfigModule.forRoot({
       isGlobal: true,
     }),

@@ -1,0 +1,14 @@
+// Ліміти запитів з одного IP (константи, не env). ttl — у мілісекундах.
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+export const LIMITS = {
+  // перебір паролів
+  login: { limit: 10, ttl: 15 * MINUTE },
+  // контакти й заявка на вступ: людині вистачає кількох повідомлень
+  form: { limit: 5, ttl: HOUR },
+  // підписка/відписка
+  subscription: { limit: 10, ttl: HOUR },
+  // публічний пошук
+  search: { limit: 60, ttl: MINUTE },
+} as const;

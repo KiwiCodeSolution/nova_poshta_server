@@ -1,4 +1,18 @@
-import { Controller, Post, Body } from '@nestjs/common';
+import {
+  BadRequestException,
+  Controller,
+  Post,
+  Body,
+  UseGuards,
+} from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { FormThrottlerGuard } from '../protection/form-throttler.guard';
+import { TurnstileGuard } from '../protection/turnstile.guard';
+import { LIMITS } from '../protection/limits';
+import {
+  BLOCKED_DOMAIN_MESSAGE,
+  hasBlockedDomain,
+} from '../protection/blocked-domains';
 import { MailerService } from './mailer.service';
 import { MembershipRequestDto } from './dto/Membersmembership_request.dto';
 import { ConfigService } from '@nestjs/config';
@@ -13,6 +27,8 @@ export class MailerController {
   ) {}
 
   @Post('membership-request')
+  @UseGuards(FormThrottlerGuard, TurnstileGuard)
+  @Throttle({ default: LIMITS.form })
   async sendMembershipRequest(@Body() dto: MembershipRequestDto) {
     const { phone, region } = dto;
 
@@ -27,12 +43,18 @@ export class MailerController {
   }
 
   @Post('contact')
+  @UseGuards(FormThrottlerGuard, TurnstileGuard)
+  @Throttle({ default: LIMITS.form })
   async sendContactForm(@Body() dto: ContactFormDto) {
     const { name, email, message, website } = dto;
 
     // honeypot заповнений - це бот, робимо вигляд що все ок і нічого не шлемо
     if (website) {
       return;
+    }
+
+    if (hasBlockedDomain(name, email, message)) {
+      throw new BadRequestException(BLOCKED_DOMAIN_MESSAGE);
     }
 
     const subject = `Нове повідомлення з форми зворотного зв'язку від ${name.replace(/\s+/g, ' ')}`;
