@@ -18,6 +18,7 @@ import { TurnstileGuard } from '../protection/turnstile.guard';
 import { LIMITS } from '../protection/limits';
 import { SubscriptionsOpenGuard } from './subscriptions-open.guard';
 import { SubscriptionService } from './subscriptions.service';
+import { Audit } from '../audit/audit.decorator';
 
 @Controller('subscription')
 export class SubscriptionController {
@@ -32,6 +33,7 @@ export class SubscriptionController {
   }
 
   @Put()
+  @Audit('subscription.update')
   @UseGuards(AuthGuard)
   async update(@Body() updateSubscriptionDto: UpdateSubscriptDto) {
     return this.subscriptionService.updateSubscription(updateSubscriptionDto);

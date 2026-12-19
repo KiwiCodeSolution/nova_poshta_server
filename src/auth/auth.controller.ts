@@ -14,6 +14,7 @@ import { LIMITS } from '../protection/limits';
 import { AuthService } from './auth.service';
 import { SignInDto } from './dto/signin.dto';
 import { AuthGuard } from './auth.guard';
+import { Audit } from '../audit/audit.decorator';
 
 @Controller('auth')
 export class AuthController {
@@ -21,6 +22,7 @@ export class AuthController {
 
   @HttpCode(HttpStatus.OK)
   @Post('login')
+  @Audit('auth.login')
   @UseGuards(LoginThrottlerGuard)
   @Throttle({ default: LIMITS.login })
   signIn(@Body() signInDto: SignInDto) {

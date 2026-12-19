@@ -13,6 +13,7 @@ import { CreateUserDto } from './dto/create_user.dto';
 import { UpdateUserDto } from './dto/update_user.dto';
 import { AuthGuard } from 'src/auth/auth.guard';
 import { RootGuard } from 'src/auth/root.guard';
+import { Audit } from '../audit/audit.decorator';
 
 // Керування обліковими записами адмінки — лише root
 @UseGuards(AuthGuard, RootGuard)
@@ -31,16 +32,19 @@ export class UserController {
   }
 
   @Post()
+  @Audit('user.create')
   create(@Body() createUserDto: CreateUserDto) {
     return this.usersService.create(createUserDto);
   }
 
   @Put(':id')
+  @Audit('user.update')
   update(@Param('id') id: string, @Body() updateUserDto: UpdateUserDto) {
     return this.usersService.update(id, updateUserDto);
   }
 
   @Delete(':id')
+  @Audit('user.delete')
   remove(@Param('id') id: string) {
     return this.usersService.remove(id);
   }

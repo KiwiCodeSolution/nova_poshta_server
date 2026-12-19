@@ -17,12 +17,14 @@ import { MAX_IMAGE_SIZE, saveImage } from 'src/files/save-upload';
 import { CreatePpoDto } from './dto/create-ppo.dto';
 import { UpdatePpoDto } from './dto/update-ppo.dto';
 import { PpoService } from './ppo.service';
+import { Audit } from '../audit/audit.decorator';
 
 @Controller('ppo')
 export class PpoController {
   constructor(private readonly ppoService: PpoService) {}
 
   @Post()
+  @Audit('ppo.create')
   @UseGuards(AuthGuard)
   async create(@Body() createPpoDto: CreatePpoDto) {
     return this.ppoService.create(createPpoDto);
@@ -45,6 +47,7 @@ export class PpoController {
   }
 
   @Put(':id/:link')
+  @Audit('ppo.update')
   @UseGuards(AuthGuard)
   @UseInterceptors(
     FileFieldsInterceptor(
@@ -69,6 +72,7 @@ export class PpoController {
   }
 
   @Delete(':id')
+  @Audit('ppo.delete')
   @UseGuards(AuthGuard)
   async remove(@Param('id') id: string) {
     return this.ppoService.remove(id);
