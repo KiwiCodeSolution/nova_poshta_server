@@ -43,6 +43,8 @@ export class FilesController {
     return res.sendFile(filePath, (err) => {
       if (err) {
         console.error('Помилка при відправці файлу:', err);
+        // клієнт обірвав завантаження: відповідь уже пішла, друга спроба валить процес
+        if (res.headersSent) return;
         res.status(HttpStatus.NOT_FOUND).send('Файл не знайдено');
       }
     });
