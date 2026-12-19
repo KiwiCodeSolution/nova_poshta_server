@@ -9,6 +9,7 @@ import { Gallerey } from './schemas/gallerey.schema';
 import { CreateGallereyDto } from './dto/createGallerey.dto';
 import { UpdateGallereyDto } from './dto/updateGallerey.dto';
 import { LoggerService } from 'src/utils/logging/logger.service';
+import { previewText } from '../utils/preview-text';
 import { sanitizeContent } from '../utils/sanitize-content';
 import { slugify } from 'transliteration';
 import { ImageService } from './image.service';
@@ -68,24 +69,6 @@ export class GallereyService {
     return gallerey;
   }
 
-  private extractTextFromParagraphs(content: string): string {
-    const paragraphRegex = /<p[^>]*>(.*?)<\/p>/g;
-    let match: RegExpExecArray | null;
-    let paragraphText = '';
-
-    while ((match = paragraphRegex.exec(content)) !== null) {
-      paragraphText += match[1];
-    }
-
-    paragraphText = paragraphText.replace(/<\/?[^>]+(>|$)/g, '');
-    paragraphText = paragraphText.replace(/&[^;]+;/g, '');
-    paragraphText = paragraphText.replace(/[\u{1F600}-\u{1F6FF}]/gu, '');
-    let preview = paragraphText.trim().substring(0, 100);
-    preview += '...';
-
-    return preview;
-  }
-
   async create(createGallereyDto: CreateGallereyDto): Promise<Gallerey> {
     const slug = this.generateSlug(createGallereyDto.title);
     const existingGallerey = await this.gallereyModel.findOne({ slug });
@@ -109,7 +92,7 @@ export class GallereyService {
     const timeMatch = content.match(timeRegex);
     const datetime = timeMatch ? new Date(timeMatch[1]) : null;
 
-    const previewText = this.extractTextFromParagraphs(content);
+    const preview = previewText(content);
 
     const firstImageMatch = content.match(/<img.*?src="([^"]+)".*?>/);
     const previewImg = firstImageMatch
@@ -119,7 +102,7 @@ export class GallereyService {
     const gallerey = new this.gallereyModel({
       ...createGallereyDto,
       slug,
-      previewText,
+      previewText: preview,
       datetime,
       previewImg,
     });
@@ -174,7 +157,7 @@ export class GallereyService {
       );
       const content = sanitizeContent(prepared.content);
       changes.content = content;
-      changes.previewText = this.extractTextFromParagraphs(content);
+      changes.previewText = previewText(content);
       // обкладинка слідує за першою нашою картинкою тексту, як і при створенні
       const first = firstImageSrc(content);
       if (first?.startsWith('/uploads_gallerey/')) changes.previewImg = first;
