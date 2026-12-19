@@ -20,6 +20,7 @@ import { GallereyService } from './gallerey.service';
 import { CreateGallereyDto } from './dto/createGallerey.dto';
 import { UpdateGallereyDto } from './dto/updateGallerey.dto';
 import { ListNewsDto } from '../news/dto/listNews.dto';
+import { Audit } from '../audit/audit.decorator';
 
 @Controller('gallerey')
 export class GallereyController {
@@ -66,6 +67,7 @@ export class GallereyController {
   }
 
   @Post()
+  @Audit('gallerey.create')
   @UseGuards(AuthGuard)
   create(@Body() createGallereyDto: CreateGallereyDto) {
     return this.gallereyService.create(createGallereyDto);
@@ -95,6 +97,7 @@ export class GallereyController {
   }
 
   @Put(':slug')
+  @Audit('gallerey.update')
   @UseGuards(AuthGuard)
   update(
     @Param('slug') slug: string,
@@ -104,6 +107,7 @@ export class GallereyController {
   }
 
   @Delete(':slug/:userId')
+  @Audit('gallerey.delete')
   @UseGuards(AuthGuard)
   delete(@Param('slug') slug: string, @Param('userId') userId: string) {
     return this.gallereyService.delete(slug, userId);
