@@ -17,12 +17,14 @@ import { MAX_DOCUMENT_SIZE, saveDocument } from './save-upload';
 import { Express } from 'express';
 import { join } from 'path';
 import { Response } from 'express';
+import { Audit } from '../audit/audit.decorator';
 
 const documentsDir = () => join(process.cwd(), 'doc');
 
 @Controller('files')
 export class FilesController {
   @Post('upload')
+  @Audit('files.upload')
   @UseGuards(AuthGuard)
   @UseInterceptors(
     FileInterceptor('file', {

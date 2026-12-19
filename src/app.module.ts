@@ -5,6 +5,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'path';
+import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { ContactsModule } from './contacts/contacts.module';
 import { FilesController } from './files/files.controller';
@@ -39,6 +40,7 @@ import { DefendersModule } from './defenders/defenders.module';
     UserModule,
     PpoModule,
     AuthModule,
+    AuditModule,
     MailModule,
     NewsModule,
     GallereyModule,

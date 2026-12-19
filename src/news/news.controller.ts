@@ -23,6 +23,7 @@ import { NewsService } from './news.service';
 import { CreateNewsDto } from './dto/createNews.dto';
 import { UpdateNewsDto } from './dto/updateNews.dto';
 import { ListNewsDto } from './dto/listNews.dto';
+import { Audit } from '../audit/audit.decorator';
 
 @Controller('news')
 export class NewsController {
@@ -76,6 +77,7 @@ export class NewsController {
   }
 
   @Post()
+  @Audit('news.create')
   @UseGuards(AuthGuard)
   create(@Body() createNewsDto: CreateNewsDto) {
     return this.newsService.create(createNewsDto);
@@ -111,12 +113,14 @@ export class NewsController {
   }
 
   @Put(':slug')
+  @Audit('news.update')
   @UseGuards(AuthGuard)
   update(@Param('slug') slug: string, @Body() updateNewsDto: UpdateNewsDto) {
     return this.newsService.update(slug, updateNewsDto);
   }
 
   @Delete(':slug/:userId')
+  @Audit('news.delete')
   @UseGuards(AuthGuard)
   delete(@Param('slug') slug: string, @Param('userId') userId: string) {
     return this.newsService.delete(slug, userId);

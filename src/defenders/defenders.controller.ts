@@ -17,6 +17,7 @@ import { MAX_IMAGE_SIZE, saveImage } from 'src/files/save-upload';
 import { DefendersService } from './defenders.service';
 import { CreateDefenderDto } from './dto/create-defender.dto';
 import { UpdateDefenderDto } from './dto/update-defender.dto';
+import { Audit } from '../audit/audit.decorator';
 
 const imageUpload = () =>
   FileInterceptor('image', {
@@ -29,6 +30,7 @@ export class DefendersController {
   constructor(private readonly defendersService: DefendersService) {}
 
   @Post()
+  @Audit('defenders.create')
   @UseGuards(AuthGuard)
   @UseInterceptors(imageUpload())
   async create(
@@ -55,6 +57,7 @@ export class DefendersController {
   }
 
   @Patch(':id')
+  @Audit('defenders.update')
   @UseGuards(AuthGuard)
   @UseInterceptors(imageUpload())
   async update(
@@ -67,24 +70,28 @@ export class DefendersController {
   }
 
   @Patch(':id/hide')
+  @Audit('defenders.hide')
   @UseGuards(AuthGuard)
   hide(@Param('id') id: string) {
     return this.defendersService.setActive(id, false);
   }
 
   @Patch(':id/show')
+  @Audit('defenders.show')
   @UseGuards(AuthGuard)
   show(@Param('id') id: string) {
     return this.defendersService.setActive(id, true);
   }
 
   @Patch(':id/toggle')
+  @Audit('defenders.toggle')
   @UseGuards(AuthGuard)
   toggle(@Param('id') id: string) {
     return this.defendersService.toggleActive(id);
   }
 
   @Delete(':id')
+  @Audit('defenders.delete')
   @UseGuards(AuthGuard)
   remove(@Param('id') id: string) {
     return this.defendersService.remove(id);
