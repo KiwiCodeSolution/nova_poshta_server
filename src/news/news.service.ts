@@ -10,6 +10,7 @@ import { Ppo } from 'src/ppo/schemas/ppo.schema';
 import { LoggerService } from 'src/utils/logging/logger.service';
 import { slugify } from 'transliteration';
 import { Gallerey } from '../gallerey/schemas/gallerey.schema';
+import { sanitizeContent } from '../utils/sanitize-content';
 import { escapeHtml } from '../mailer/escape-html';
 import { MailerService } from '../mailer/mailer.service';
 import { PpoService } from '../ppo/ppo.service';
@@ -119,13 +120,15 @@ export class NewsService {
     const timeRegex = /<time datetime="([^"]+)">/;
     // Картинки з редактора вже наші; вставлені base64 і чужі адреси (старий шлях)
     // зберігаємо як файли, їх кількість обмежена.
-    const { content, images } = await this.imageService.prepareContent(
+    const prepared = await this.imageService.prepareContent(
       createNewsDto.content,
       this.configService.baseUrl,
     );
+    // після prepareContent: base64 уже став файлами, тож чистимо легкий текст
+    const content = sanitizeContent(prepared.content);
 
     createNewsDto.content = content;
-    createNewsDto.images = images;
+    createNewsDto.images = prepared.images;
     const timeMatch = content.match(timeRegex);
     const datetime = timeMatch ? new Date(timeMatch[1]) : null;
     const previewText = this.extractTextFromParagraphs(content);
@@ -394,11 +397,12 @@ export class NewsService {
 
     if (updateNewsDto.content) {
       // base64 з редактора стає файлом; старі адреси в тексті не чіпаємо
-      const { content } = await this.imageService.prepareContent(
+      const prepared = await this.imageService.prepareContent(
         updateNewsDto.content,
         this.configService.baseUrl,
         { base64Only: true },
       );
+      const content = sanitizeContent(prepared.content);
       changes.content = content;
       changes.previewText = this.extractTextFromParagraphs(content);
       // обкладинка слідує за першою нашою картинкою тексту, як і при створенні

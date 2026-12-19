@@ -9,6 +9,7 @@ import { Gallerey } from './schemas/gallerey.schema';
 import { CreateGallereyDto } from './dto/createGallerey.dto';
 import { UpdateGallereyDto } from './dto/updateGallerey.dto';
 import { LoggerService } from 'src/utils/logging/logger.service';
+import { sanitizeContent } from '../utils/sanitize-content';
 import { slugify } from 'transliteration';
 import { ImageService } from './image.service';
 import { ConfigService } from './config';
@@ -95,13 +96,15 @@ export class GallereyService {
     const timeRegex = /<time datetime="([^"]+)">/;
     // Картинки з редактора вже наші; вставлені base64 і чужі адреси (старий шлях)
     // зберігаємо як файли, їх кількість обмежена.
-    const { content, images } = await this.imageService.prepareContent(
+    const prepared = await this.imageService.prepareContent(
       createGallereyDto.content,
       this.configService.baseUrl,
     );
+    // після prepareContent: base64 уже став файлами, тож чистимо легкий текст
+    const content = sanitizeContent(prepared.content);
 
     createGallereyDto.content = content;
-    createGallereyDto.images = images;
+    createGallereyDto.images = prepared.images;
 
     const timeMatch = content.match(timeRegex);
     const datetime = timeMatch ? new Date(timeMatch[1]) : null;
@@ -164,11 +167,12 @@ export class GallereyService {
 
     if (updateGallereyDto.content) {
       // base64 з редактора стає файлом; старі адреси в тексті не чіпаємо
-      const { content } = await this.imageService.prepareContent(
+      const prepared = await this.imageService.prepareContent(
         updateGallereyDto.content,
         this.configService.baseUrl,
         { base64Only: true },
       );
+      const content = sanitizeContent(prepared.content);
       changes.content = content;
       changes.previewText = this.extractTextFromParagraphs(content);
       // обкладинка слідує за першою нашою картинкою тексту, як і при створенні
