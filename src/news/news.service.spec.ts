@@ -160,4 +160,13 @@ describe('NewsService', () => {
       expect(images.removeUnused).not.toHaveBeenCalled();
     });
   });
+
+  it('create і update: шкідлива розмітка не доходить до збереження', async () => {
+    const dirty = '<p>a</p><script>alert(1)</script>';
+    await service.create({ title: 'Нова', content: dirty } as any);
+    model.findOneAndUpdate.mockReturnValue({ exec: () => Promise.resolve({}) });
+    await service.update('s', { content: dirty } as any);
+    expect(model.mock.calls[0][0].content).toBe('<p>a</p>');
+    expect(model.findOneAndUpdate.mock.calls[0][1].content).toBe('<p>a</p>');
+  });
 });
