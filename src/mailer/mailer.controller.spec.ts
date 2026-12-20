@@ -44,6 +44,17 @@ describe('MailerController', () => {
     expect(mailer.sendMail).not.toHaveBeenCalled();
   });
 
+  it('заявка на вступ із заповненим honeypot: лист не йде', async () => {
+    await expect(
+      controller.sendMembershipRequest({
+        region: 'Київ',
+        phone: '380500000000',
+        website: 'http://spam.test',
+      } as any),
+    ).resolves.toBeUndefined();
+    expect(mailer.sendMail).not.toHaveBeenCalled();
+  });
+
   it('заявка на вступ: регіон і телефон екрануються', async () => {
     await controller.sendMembershipRequest({
       region: '<i>Київ</i>',
