@@ -30,7 +30,12 @@ export class MailerController {
   @UseGuards(FormThrottlerGuard, TurnstileGuard)
   @Throttle({ default: LIMITS.form })
   async sendMembershipRequest(@Body() dto: MembershipRequestDto) {
-    const { phone, region } = dto;
+    const { phone, region, website } = dto;
+
+    // honeypot заповнений - це бот, робимо вигляд що все ок і нічого не шлемо
+    if (website) {
+      return;
+    }
 
     const subject = 'З сайту отримано нову заявку на вступ';
     const text = `Регіон: ${region}\nТелефон: ${phone}`;

@@ -12,8 +12,12 @@ async function bootstrap() {
   // ліміт запитів. [DevOps: nginx має передавати X-Forwarded-For]
   app.set('trust proxy', 1);
 
+  // не показуємо, на чому зроблений сервер
+  app.disable('x-powered-by');
+
   app.enableCors({
-    origin: 'http://localhost:3000',
+    // localhost — для локальної розробки
+    origin: ['https://profspilka.org', 'http://localhost:3000'],
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
     credentials: true,
   });
