@@ -11,4 +11,6 @@ export const LIMITS = {
   subscription: { limit: 10, ttl: HOUR },
   // публічний пошук
   search: { limit: 60, ttl: MINUTE },
+  // CSP-звіти: сторінка з порушеннями шле їх пачкою
+  cspReport: { limit: 60, ttl: MINUTE },
 } as const;

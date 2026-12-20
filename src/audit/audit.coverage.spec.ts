@@ -4,6 +4,7 @@ import { AuthGuard } from '../auth/auth.guard';
 import { AuthController } from '../auth/auth.controller';
 import { RootGuard } from '../auth/root.guard';
 import { ContactsController } from '../contacts/contacts.controller';
+import { CspReportController } from '../csp-report/csp-report.controller';
 import { DefendersController } from '../defenders/defenders.controller';
 import { FilesController } from '../files/files.controller';
 import { GallereyController } from '../gallerey/gallerey.controller';
@@ -21,6 +22,7 @@ const guardsOf = (target: object): unknown[] =>
 describe('журнал дій: покриття', () => {
   const controllers = [
     ContactsController,
+    CspReportController,
     DefendersController,
     FilesController,
     GallereyController,

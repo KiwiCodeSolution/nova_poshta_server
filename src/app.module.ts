@@ -8,6 +8,7 @@ import { join } from 'path';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { ContactsModule } from './contacts/contacts.module';
+import { CspReportModule } from './csp-report/csp-report.module';
 import { FilesController } from './files/files.controller';
 import { FilesModule } from './files/files.module';
 import { GallereyModule } from './gallerey/gallerey.module';
@@ -41,6 +42,7 @@ import { DefendersModule } from './defenders/defenders.module';
     PpoModule,
     AuthModule,
     AuditModule,
+    CspReportModule,
     MailModule,
     NewsModule,
     GallereyModule,
