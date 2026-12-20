@@ -6,6 +6,7 @@ import {
   Delete,
   Param,
   Body,
+  Req,
   UseGuards,
   UseInterceptors,
   UploadedFile,
@@ -15,7 +16,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
-import { AuthGuard } from 'src/auth/auth.guard';
+import { AuthGuard, AuthUser } from 'src/auth/auth.guard';
 import { GallereyService } from './gallerey.service';
 import { CreateGallereyDto } from './dto/createGallerey.dto';
 import { UpdateGallereyDto } from './dto/updateGallerey.dto';
@@ -109,7 +110,8 @@ export class GallereyController {
   @Delete(':slug/:userId')
   @Audit('gallerey.delete')
   @UseGuards(AuthGuard)
-  delete(@Param('slug') slug: string, @Param('userId') userId: string) {
-    return this.gallereyService.delete(slug, userId);
+  // :userId в адресі лишився для сумісності з фронтом; автор дії — з токена
+  delete(@Param('slug') slug: string, @Req() req: { user: AuthUser }) {
+    return this.gallereyService.delete(slug, req.user.username);
   }
 }
