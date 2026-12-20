@@ -6,6 +6,7 @@ import {
   Delete,
   Param,
   Body,
+  Req,
   UseGuards,
   UseInterceptors,
   UploadedFile,
@@ -16,7 +17,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { Throttle } from '@nestjs/throttler';
-import { AuthGuard } from 'src/auth/auth.guard';
+import { AuthGuard, AuthUser } from 'src/auth/auth.guard';
 import { FormThrottlerGuard } from '../protection/form-throttler.guard';
 import { LIMITS } from '../protection/limits';
 import { NewsService } from './news.service';
@@ -122,7 +123,8 @@ export class NewsController {
   @Delete(':slug/:userId')
   @Audit('news.delete')
   @UseGuards(AuthGuard)
-  delete(@Param('slug') slug: string, @Param('userId') userId: string) {
-    return this.newsService.delete(slug, userId);
+  // :userId в адресі лишився для сумісності з фронтом; автор дії — з токена
+  delete(@Param('slug') slug: string, @Req() req: { user: AuthUser }) {
+    return this.newsService.delete(slug, req.user.username);
   }
 }

@@ -26,6 +26,19 @@ async function bootstrap() {
   app.useGlobalPipes(
     new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }),
   );
+  // CSP-звіти браузер шле зі своїм Content-Type; маленький ліміт, бо маршрут публічний.
+  // Має стояти перед загальним парсером з лімітом 40 МБ
+  app.use(
+    '/bc/csp-report',
+    bodyParser.json({
+      type: [
+        'application/csp-report',
+        'application/reports+json',
+        'application/json',
+      ],
+      limit: '16kb',
+    }),
+  );
   // Картинки з редактора йдуть окремим multipart-запитом; у JSON лишається лише старий base64-шлях
   app.use(bodyParser.json({ limit: '40mb' }));
   app.use(bodyParser.urlencoded({ limit: '40mb', extended: true }));

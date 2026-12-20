@@ -25,6 +25,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   'user.delete': 'Користувач: видалення',
   'subscription.update': 'Підписка: зміна',
   'audit.export': 'Журнал: вивантаження',
+  'csp.clear': 'CSP-звіти: очищення',
 };
 
 export const labelOf = (action: string): string =>
