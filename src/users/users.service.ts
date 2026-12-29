@@ -18,10 +18,12 @@ import { roleOf, User, UserDocument } from './schemas/user.schema';
 type UserRecord = User & { _id: Types.ObjectId };
 
 const SALT_ROUNDS = 10;
-const PUBLIC_FIELDS = 'username email phone role';
+const PUBLIC_FIELDS = 'username email role';
 // облікових записів адмінки одиниці; ліміт — запобіжник, а не пагінація
 const LIST_LIMIT = 200;
 const LAST_ROOT_MESSAGE = 'Має лишитися хоча б один root';
+// порівняння логінів без урахування регістру (латиниця й кирилиця)
+export const LOGIN_COLLATION = { locale: 'en', strength: 2 };
 
 @Injectable()
 export class UsersService implements OnApplicationBootstrap {
@@ -119,11 +121,46 @@ export class UsersService implements OnApplicationBootstrap {
   }
 
   // Лише для перевірки пароля при логіні: хеш у схемі select:false
+  // Регістр логіна не важливий. Старі записи можуть різнитися лише регістром —
+  // тоді потрібен точний збіг, щоб не впустити в чужий акаунт.
   async findOneByUsername(username: string): Promise<UserRecord | null> {
-    return this.userModel
-      .findOne({ username: String(username) })
+    const login = String(username);
+    const found = await this.userModel
+      .find({ username: login })
+      .collation(LOGIN_COLLATION)
+      .select('+password')
+      .limit(5)
+      .lean()
+      .exec();
+    const exact = found.find((user) => user.username === login);
+    return exact ?? (found.length === 1 ? found[0] : null);
+  }
+
+  // Адмін міняє лише власний пароль: id береться з токена, не з запиту.
+  // Помилки — 400, бо на 401 фронт вважає сесію недійсною і розлогінює.
+  async changeOwnPassword(
+    id: string,
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<void> {
+    const user = await this.userModel
+      .findById(id)
       .select('+password')
       .lean()
+      .exec();
+    if (!user) throw new NotFoundException('Користувача не знайдено');
+    if (!(await bcrypt.compare(currentPassword, user.password))) {
+      throw new BadRequestException('Поточний пароль неправильний');
+    }
+    if (newPassword === currentPassword) {
+      throw new BadRequestException(
+        'Новий пароль має відрізнятися від поточного',
+      );
+    }
+    await this.userModel
+      .findByIdAndUpdate(id, {
+        password: await bcrypt.hash(newPassword, SALT_ROUNDS),
+      })
       .exec();
   }
 
@@ -154,7 +191,7 @@ export class UsersService implements OnApplicationBootstrap {
     ];
     if (!or.length) return;
     const filter = exceptId ? { $or: or, _id: { $ne: exceptId } } : { $or: or };
-    if (await this.userModel.exists(filter)) {
+    if (await this.userModel.exists(filter).collation(LOGIN_COLLATION)) {
       throw new ConflictException(
         'Користувач із таким логіном або email уже існує',
       );

@@ -4,6 +4,7 @@ import * as request from 'supertest';
 import { AuthController } from '../auth/auth.controller';
 import { AuthGuard } from '../auth/auth.guard';
 import { AuthService } from '../auth/auth.service';
+import { UsersService } from '../users/users.service';
 import { LIMITS } from './limits';
 import { loginTracker } from './login-throttler.guard';
 import { ProtectionModule } from './protection.module';
@@ -31,7 +32,10 @@ describe('POST /auth/login — ліміт за логіном', () => {
     const module = await Test.createTestingModule({
       imports: [ProtectionModule],
       controllers: [AuthController],
-      providers: [{ provide: AuthService, useValue: { signIn } }],
+      providers: [
+        { provide: AuthService, useValue: { signIn } },
+        { provide: UsersService, useValue: {} },
+      ],
     })
       .overrideGuard(AuthGuard)
       .useValue({ canActivate: () => true })
