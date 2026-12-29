@@ -5,6 +5,8 @@ const HOUR = 60 * MINUTE;
 export const LIMITS = {
   // перебір паролів
   login: { limit: 10, ttl: 15 * MINUTE },
+  // зміна власного пароля: захист від підбору поточного з чужої сесії
+  password: { limit: 5, ttl: 15 * MINUTE },
   // контакти й заявка на вступ: людині вистачає кількох повідомлень
   form: { limit: 5, ttl: HOUR },
   // підписка/відписка

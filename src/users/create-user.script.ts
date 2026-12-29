@@ -10,6 +10,7 @@ import * as bcrypt from 'bcrypt';
 import * as readline from 'readline';
 import * as mongoose from 'mongoose';
 import { User, UserSchema } from './schemas/user.schema';
+import { LOGIN_COLLATION } from './users.service';
 
 const SALT_ROUNDS = 10;
 const MIN_PASSWORD_LENGTH = 12;
@@ -63,10 +64,12 @@ async function confirmWrite(action: string): Promise<void> {
 async function createUser(UserModel: mongoose.Model<User>): Promise<void> {
   const username = await ask('Логін: ');
   const email = await ask('Email: ');
-  const phone = await ask('Телефон: ');
-  if (!username || !email || !phone) fail('Логін, email і телефон обовʼязкові');
+  if (!username || !email) fail('Логін і email обовʼязкові');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail('Некоректний email');
-  if (await UserModel.exists({ $or: [{ username }, { email }] })) {
+  const taken = await UserModel.exists({
+    $or: [{ username }, { email }],
+  }).collation(LOGIN_COLLATION);
+  if (taken) {
     fail('Користувач із таким логіном або email уже існує');
   }
 
@@ -76,7 +79,6 @@ async function createUser(UserModel: mongoose.Model<User>): Promise<void> {
   const created = await UserModel.create({
     username,
     email,
-    phone,
     password: await bcrypt.hash(password, SALT_ROUNDS),
   });
   console.log(`✔ Створено: ${username} (id ${created._id})`);
@@ -86,7 +88,10 @@ async function changePassword(UserModel: mongoose.Model<User>): Promise<void> {
   const username = await ask('Логін: ');
   if (!username) fail('Логін обовʼязковий');
   // логін у схемі не унікальний, тому спершу переконуємося, що запис один
-  const found = await UserModel.find({ username }).select('_id').lean();
+  const found = await UserModel.find({ username })
+    .collation(LOGIN_COLLATION)
+    .select('_id')
+    .lean();
   if (found.length === 0) fail('Користувача з таким логіном немає');
   if (found.length > 1) {
     fail(

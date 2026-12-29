@@ -20,10 +20,12 @@ export class CreateUserDto {
   @MaxLength(254)
   readonly email: string;
 
+  // більше не зберігається; приймаємо, доки фронт у проді ще надсилає поле.
+  // Прибрати після релізу фронту.
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
   @MaxLength(30)
-  readonly phone: string;
+  readonly phone?: string;
 
   @IsString()
   @MinLength(MIN_PASSWORD_LENGTH)
