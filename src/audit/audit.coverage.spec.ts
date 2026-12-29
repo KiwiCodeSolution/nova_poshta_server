@@ -2,6 +2,7 @@ import { RequestMethod } from '@nestjs/common';
 import { GUARDS_METADATA, METHOD_METADATA } from '@nestjs/common/constants';
 import { AuthGuard } from '../auth/auth.guard';
 import { AuthController } from '../auth/auth.controller';
+import { PasswordResetController } from '../auth/password-reset.controller';
 import { RootGuard } from '../auth/root.guard';
 import { ContactsController } from '../contacts/contacts.controller';
 import { CspReportController } from '../csp-report/csp-report.controller';
@@ -51,13 +52,17 @@ describe('журнал дій: покриття', () => {
   });
 
   it('кожна позначена дія має українську назву', () => {
-    const used = [...controllers, AuthController, AuditController].flatMap(
-      (controller) =>
-        Object.getOwnPropertyNames(controller.prototype)
-          .map((name) =>
-            Reflect.getMetadata(AUDIT_ACTION, controller.prototype[name]),
-          )
-          .filter(Boolean),
+    const used = [
+      ...controllers,
+      AuthController,
+      PasswordResetController,
+      AuditController,
+    ].flatMap((controller) =>
+      Object.getOwnPropertyNames(controller.prototype)
+        .map((name) =>
+          Reflect.getMetadata(AUDIT_ACTION, controller.prototype[name]),
+        )
+        .filter(Boolean),
     );
     expect(used.filter((action) => !AUDIT_LABELS[action])).toEqual([]);
   });

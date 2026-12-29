@@ -19,6 +19,13 @@ export class User {
   @Prop({ required: true, select: false })
   password: string;
 
+  // скидання пароля: у БД лише хеш токена з листа
+  @Prop({ select: false })
+  resetTokenHash?: string;
+
+  @Prop({ select: false })
+  resetTokenExpires?: Date;
+
   // старі записи без поля вважаємо admin (див. roleOf)
   @Prop({ type: String, enum: USER_ROLES, default: 'admin' })
   role: UserRole;

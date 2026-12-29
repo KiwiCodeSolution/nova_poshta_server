@@ -7,6 +7,9 @@ export const LIMITS = {
   login: { limit: 10, ttl: 15 * MINUTE },
   // зміна власного пароля: захист від підбору поточного з чужої сесії
   password: { limit: 5, ttl: 15 * MINUTE },
+  // лист для скидання пароля та саме скидання
+  forgotPassword: { limit: 5, ttl: HOUR },
+  resetPassword: { limit: 10, ttl: HOUR },
   // контакти й заявка на вступ: людині вистачає кількох повідомлень
   form: { limit: 5, ttl: HOUR },
   // підписка/відписка

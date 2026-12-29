@@ -20,6 +20,7 @@ describe('UsersService', () => {
     findByIdAndDelete: jest.fn(),
     findByIdAndUpdate: jest.fn(),
     find: jest.fn(),
+    findOneAndUpdate: jest.fn(),
     countDocuments: jest.fn(),
   };
   const config = { get: jest.fn() };
@@ -154,8 +155,58 @@ describe('UsersService', () => {
       await service.changeOwnPassword(id, current, next);
       const [savedId, changes] = model.findByIdAndUpdate.mock.calls[0];
       expect(savedId).toBe(id);
-      expect(Object.keys(changes)).toEqual(['password']);
+      expect(Object.keys(changes)).toEqual(['password', '$unset']);
       expect(await bcrypt.compare(next, changes.password)).toBe(true);
+    });
+  });
+
+  describe('скидання пароля листом', () => {
+    const user = { _id: id, username: 'u', email: 'u@x.test' };
+
+    beforeEach(() => {
+      model.findByIdAndUpdate.mockReturnValue(query({ _id: id }));
+    });
+
+    it('невідома або неоднозначна пошта — нічого', async () => {
+      model.find.mockReturnValue(query([]));
+      expect(await service.issueResetToken('no@x.test')).toBeNull();
+      model.find.mockReturnValue(query([user, user]));
+      expect(await service.issueResetToken('u@x.test')).toBeNull();
+      expect(model.findByIdAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it('у БД пише лише хеш токена зі строком 30 хвилин', async () => {
+      model.find.mockReturnValue(query([user]));
+      const issued = await service.issueResetToken('U@X.TEST');
+      const [, changes] = model.findByIdAndUpdate.mock.calls[0];
+      expect(issued!.token).toMatch(/^[0-9a-f]{64}$/);
+      expect(changes.resetTokenHash).not.toBe(issued!.token);
+      const ttl = changes.resetTokenExpires.getTime() - Date.now();
+      expect(ttl).toBeGreaterThan(29 * 60_000);
+      expect(ttl).toBeLessThanOrEqual(30 * 60_000);
+    });
+
+    it('щойно надісланий лист не дублюється', async () => {
+      const resetTokenExpires = new Date(Date.now() + 30 * 60_000);
+      model.find.mockReturnValue(query([{ ...user, resetTokenExpires }]));
+      expect(await service.issueResetToken(user.email)).toBeNull();
+    });
+
+    it('чинний токен: новий пароль, токен гаситься', async () => {
+      model.findOneAndUpdate.mockReturnValue(query({ username: 'u' }));
+      await expect(
+        service.resetPassword('ab'.repeat(32), 'new-password-456'),
+      ).resolves.toEqual({ username: 'u' });
+      const [filter, changes] = model.findOneAndUpdate.mock.calls[0];
+      expect(filter.resetTokenExpires.$gt).toBeInstanceOf(Date);
+      expect(changes.$unset).toHaveProperty('resetTokenHash');
+    });
+
+    it('чужий або прострочений токен — 400', async () => {
+      model.findOneAndUpdate.mockReturnValue(query(null));
+      await expect(
+        service.resetPassword('cd'.repeat(32), 'new-password-456'),
+      ).rejects.toBeInstanceOf(BadRequestException);
     });
   });
 });
