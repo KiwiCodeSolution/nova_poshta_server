@@ -24,6 +24,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   'user.update': 'Користувач: зміна',
   'user.delete': 'Користувач: видалення',
   'user.password': 'Користувач: зміна власного пароля',
+  'user.password_reset': 'Користувач: скидання пароля листом',
   'subscription.update': 'Підписка: зміна',
   'audit.export': 'Журнал: вивантаження',
   'csp.clear': 'CSP-звіти: очищення',
