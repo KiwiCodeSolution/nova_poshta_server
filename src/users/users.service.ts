@@ -9,6 +9,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import * as bcrypt from 'bcrypt';
+import { createHash, randomBytes } from 'crypto';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import type { AuthUser } from 'src/auth/auth.guard';
 import { CreateUserDto } from './dto/create_user.dto';
@@ -24,6 +25,15 @@ const LIST_LIMIT = 200;
 const LAST_ROOT_MESSAGE = 'Має лишитися хоча б один root';
 // порівняння логінів без урахування регістру (латиниця й кирилиця)
 export const LOGIN_COLLATION = { locale: 'en', strength: 2 };
+export const RESET_TTL_MINUTES = 30;
+const RESET_TTL_MS = RESET_TTL_MINUTES * 60_000;
+// не частіше одного листа за хвилину на акаунт
+const RESET_COOLDOWN_MS = 60_000;
+// будь-яка зміна пароля чи пошти робить старе посилання недійсним
+const DROP_RESET_TOKEN = { resetTokenHash: 1, resetTokenExpires: 1 } as const;
+
+const hashToken = (token: string): string =>
+  createHash('sha256').update(token).digest('hex');
 
 @Injectable()
 export class UsersService implements OnApplicationBootstrap {
@@ -94,8 +104,13 @@ export class UsersService implements OnApplicationBootstrap {
     const changes: Partial<User> = { ...fields };
     if (password) changes.password = await bcrypt.hash(password, SALT_ROUNDS);
 
+    const staleLink = Boolean(password || dto.email);
     const updated = await this.userModel
-      .findByIdAndUpdate(id, changes, { new: true })
+      .findByIdAndUpdate(
+        id,
+        staleLink ? { ...changes, $unset: DROP_RESET_TOKEN } : changes,
+        { new: true },
+      )
       .select(PUBLIC_FIELDS)
       .lean()
       .exec();
@@ -160,8 +175,65 @@ export class UsersService implements OnApplicationBootstrap {
     await this.userModel
       .findByIdAndUpdate(id, {
         password: await bcrypt.hash(newPassword, SALT_ROUNDS),
+        $unset: DROP_RESET_TOKEN,
       })
       .exec();
+  }
+
+  // Токен для листа. null — листа не слати (пошти немає, неоднозначна
+  // або лист щойно надіслано); назовні ця різниця не видна.
+  async issueResetToken(
+    email: string,
+  ): Promise<{ username: string; email: string; token: string } | null> {
+    const found = await this.userModel
+      .find({ email: String(email) })
+      .collation(LOGIN_COLLATION)
+      .select('+resetTokenExpires username email')
+      .limit(2)
+      .lean()
+      .exec();
+    if (found.length !== 1) return null;
+
+    const [user] = found;
+    const fresh = Date.now() + RESET_TTL_MS - RESET_COOLDOWN_MS;
+    if (user.resetTokenExpires && user.resetTokenExpires.getTime() > fresh) {
+      return null;
+    }
+    const token = randomBytes(32).toString('hex');
+    await this.userModel
+      .findByIdAndUpdate(user._id, {
+        resetTokenHash: hashToken(token),
+        resetTokenExpires: new Date(Date.now() + RESET_TTL_MS),
+      })
+      .exec();
+    return { username: user.username, email: user.email, token };
+  }
+
+  // Один запит і перевіряє, і гасить токен: двічі ним не скористатися
+  async resetPassword(
+    token: string,
+    newPassword: string,
+  ): Promise<{ username: string }> {
+    const user = await this.userModel
+      .findOneAndUpdate(
+        {
+          resetTokenHash: hashToken(String(token)),
+          resetTokenExpires: { $gt: new Date() },
+        },
+        {
+          password: await bcrypt.hash(newPassword, SALT_ROUNDS),
+          $unset: DROP_RESET_TOKEN,
+        },
+      )
+      .select('username')
+      .lean()
+      .exec();
+    if (!user) {
+      throw new BadRequestException(
+        'Посилання недійсне або застаріле. Запросіть нове.',
+      );
+    }
+    return { username: user.username };
   }
 
   // Для AuthGuard: sub із токена → користувач, якого ще не видалили
