@@ -15,9 +15,6 @@ export class User {
   @Prop({ required: true, unique: true })
   email: string;
 
-  @Prop({ required: true })
-  phone: string;
-
   // хеш не віддаємо за замовчуванням; для логіну — явно .select('+password')
   @Prop({ required: true, select: false })
   password: string;

@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Post,
+  Put,
   Request,
   UseGuards,
 } from '@nestjs/common';
@@ -13,12 +14,18 @@ import { LoginThrottlerGuard } from '../protection/login-throttler.guard';
 import { LIMITS } from '../protection/limits';
 import { AuthService } from './auth.service';
 import { SignInDto } from './dto/signin.dto';
-import { AuthGuard } from './auth.guard';
+import { AuthGuard, AuthUser } from './auth.guard';
+import { ChangePasswordDto } from './dto/change_password.dto';
+import { UsersService } from '../users/users.service';
+import { PasswordThrottlerGuard } from '../protection/password-throttler.guard';
 import { Audit } from '../audit/audit.decorator';
 
 @Controller('auth')
 export class AuthController {
-  constructor(private authService: AuthService) {}
+  constructor(
+    private authService: AuthService,
+    private usersService: UsersService,
+  ) {}
 
   @HttpCode(HttpStatus.OK)
   @Post('login')
@@ -27,6 +34,23 @@ export class AuthController {
   @Throttle({ default: LIMITS.login })
   signIn(@Body() signInDto: SignInDto) {
     return this.authService.signIn(signInDto.username, signInDto.password);
+  }
+
+  // будь-який адмін міняє власний пароль; чужі — лише root через /user
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Put('password')
+  @Audit('user.password')
+  @UseGuards(AuthGuard, PasswordThrottlerGuard)
+  @Throttle({ default: LIMITS.password })
+  changePassword(
+    @Request() req: { user: AuthUser },
+    @Body() dto: ChangePasswordDto,
+  ) {
+    return this.usersService.changeOwnPassword(
+      req.user.id,
+      dto.currentPassword,
+      dto.newPassword,
+    );
   }
 
   @Get('authorized')

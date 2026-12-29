@@ -1,10 +1,11 @@
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
+import * as bcrypt from 'bcrypt';
 import { UsersService } from './users.service';
 
 // Ланцюжок запиту mongoose: усі проміжні виклики повертають себе, exec дає значення
 const query = (value: unknown) => {
   const q: any = {};
-  for (const method of ['select', 'sort', 'limit', 'lean']) {
+  for (const method of ['select', 'sort', 'limit', 'lean', 'collation']) {
     q[method] = () => q;
   }
   q.exec = () => Promise.resolve(value);
@@ -17,6 +18,8 @@ describe('UsersService', () => {
     updateOne: jest.fn(),
     findById: jest.fn(),
     findByIdAndDelete: jest.fn(),
+    findByIdAndUpdate: jest.fn(),
+    find: jest.fn(),
     countDocuments: jest.fn(),
   };
   const config = { get: jest.fn() };
@@ -100,6 +103,59 @@ describe('UsersService', () => {
       model.countDocuments.mockResolvedValue(2);
       model.findByIdAndDelete.mockReturnValue(query({ _id: id }));
       await expect(service.remove(id)).resolves.toEqual({ _id: id });
+    });
+  });
+
+  describe('вхід: логін без урахування регістру', () => {
+    const anna = { username: 'Hodna.Alina' };
+    const other = { username: 'hodna.alina' };
+
+    it('знаходить запис, введений іншим регістром', async () => {
+      model.find.mockReturnValue(query([anna]));
+      expect(await service.findOneByUsername('hodna.alina')).toBe(anna);
+    });
+
+    it('з двох схожих бере точний збіг', async () => {
+      model.find.mockReturnValue(query([anna, other]));
+      expect(await service.findOneByUsername('hodna.alina')).toBe(other);
+    });
+
+    it('два схожі без точного збігу — нікого', async () => {
+      model.find.mockReturnValue(query([anna, other]));
+      expect(await service.findOneByUsername('HODNA.ALINA')).toBeNull();
+    });
+  });
+
+  describe('зміна власного пароля', () => {
+    const current = 'old-password-123';
+    const next = 'new-password-456';
+
+    beforeEach(async () => {
+      const password = await bcrypt.hash(current, 4);
+      model.findById.mockReturnValue(query({ _id: id, password }));
+      model.findByIdAndUpdate.mockReturnValue(query({ _id: id }));
+    });
+
+    it('неправильний поточний — 400 (не 401), нічого не пише', async () => {
+      await expect(
+        service.changeOwnPassword(id, 'wrong-password', next),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(model.findByIdAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it('новий такий самий, як поточний — 400', async () => {
+      await expect(
+        service.changeOwnPassword(id, current, current),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(model.findByIdAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it('зберігає лише хеш нового пароля', async () => {
+      await service.changeOwnPassword(id, current, next);
+      const [savedId, changes] = model.findByIdAndUpdate.mock.calls[0];
+      expect(savedId).toBe(id);
+      expect(Object.keys(changes)).toEqual(['password']);
+      expect(await bcrypt.compare(next, changes.password)).toBe(true);
     });
   });
 });
