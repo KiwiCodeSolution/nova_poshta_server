@@ -1,4 +1,5 @@
 import {
+  Equals,
   IsEmail,
   IsOptional,
   IsString,
@@ -20,6 +21,11 @@ export class ContactFormDto {
   @MinLength(10)
   @MaxLength(5000)
   message: string;
+
+  // згода з чекбокса форми. Необов'язкова, доки старий фронт її не надсилає
+  @IsOptional()
+  @Equals(true)
+  consent?: boolean;
 
   // honeypot: приховане поле, яке заповнюють лише боти
   @IsOptional()
