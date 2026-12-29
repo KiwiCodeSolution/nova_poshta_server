@@ -1,3 +1,7 @@
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { ContactFormDto } from './dto/contact_form.dto';
+import { MembershipRequestDto } from './dto/Membersmembership_request.dto';
 import { MailerController } from './mailer.controller';
 
 describe('MailerController', () => {
@@ -64,4 +68,48 @@ describe('MailerController', () => {
     expect(html).not.toContain('<img');
     expect(html).not.toContain('<i>');
   });
+
+  it('згода з форми дописується в обидва листи з датою', async () => {
+    await controller.sendMembershipRequest({
+      region: 'Київ',
+      phone: '380500000000',
+      consent: true,
+    } as any);
+    await controller.sendContactForm({
+      name: 'Іван',
+      email: 'i@x.test',
+      message: 'm',
+      consent: true,
+    } as any);
+    const note =
+      /Згода на обробку персональних даних: надана, \d{2}\.\d{2}\.\d{4}/;
+    for (const [, , text, html] of mailer.sendMail.mock.calls) {
+      expect(text).toMatch(note);
+      expect(html).toMatch(note);
+    }
+    expect(mailer.sendMail).toHaveBeenCalledTimes(2);
+  });
+
+  it('без поля consent (старий фронт) лист іде без позначки про згоду', async () => {
+    await controller.sendMembershipRequest({
+      region: 'Київ',
+      phone: '380500000000',
+    } as any);
+    const [, , text, html] = mailer.sendMail.mock.calls[0];
+    expect(text).not.toContain('Згода');
+    expect(html).not.toContain('Згода');
+  });
+
+  it.each([ContactFormDto, MembershipRequestDto])(
+    '%p: consent необовʼязковий, але false не приймається',
+    async (Dto: any) => {
+      const errorsFor = async (body: object) =>
+        (await validate(plainToInstance(Dto, body) as object)).filter(
+          (e) => e.property === 'consent',
+        );
+      expect(await errorsFor({})).toHaveLength(0);
+      expect(await errorsFor({ consent: true })).toHaveLength(0);
+      expect(await errorsFor({ consent: false })).toHaveLength(1);
+    },
+  );
 });
